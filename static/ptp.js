@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const priorityLabels = {baixa:'Baixa', media:'Média', alta:'Alta', urgente:'Urgente'};
-const reviewLabels = {pendente:'Pendente de conferência', coerente:'Conferido — coerente', revisar:'Necessita revisão'};
+const reviewLabels = {pendente:'Pendente de conferência', coerente:'Ok', revisar:'Incoerente', improcedente:'Improcedente'};
 const today = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 let selected = today, month = today.slice(0,7), events = [], editing = null, generation = 0, loaded = false;
 const form = $('ptp-form');
@@ -23,7 +23,6 @@ function validateEvent(raw) {
   const date = new Date(result.day+'T12:00:00Z');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(result.day) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==result.day) throw new Error('Data inválida.');
   if(!Object.hasOwn(priorityLabels,result.priority) || !Object.hasOwn(reviewLabels,result.review)) throw new Error('Prioridade ou conferência inválida.');
-  if(result.review==='revisar' && !result.notes) throw new Error('Descreva nas observações o que precisa ser revisado.');
   if(raw.id!==undefined) {
     if(typeof raw.id!=='string' || !/^[a-zA-Z0-9-]{1,80}$/.test(raw.id) || !Number.isSafeInteger(raw.version) || raw.version<1) throw new Error('Identificação do agendamento inválida.');
     result.id=raw.id;result.version=raw.version;
@@ -90,13 +89,23 @@ function render(){
       const summary=node('span',`${e.substation} · ${e.service}`,'calendar-service-summary');summary.title=`${e.substation} · ${e.service}`;
       card.append(title,summary,node('span','Início previsto: '+e.day.split('-').reverse().join('/'),'calendar-service-date'));
       if(e.ose)card.append(node('span','OSE '+e.ose,'calendar-service-ose'));
-      card.append(node('span',e.review==='coerente'?'✓ Ok':e.review==='revisar'?'! Necessita revisão':'◷ Pendente','calendar-service-status '+e.review));
-      card.onclick=()=>openDetails(e.id);stack.append(card);
+      card.append(node('span',e.review==='coerente'?'✓ Ok':e.review==='revisar'?'! Incoerente':e.review==='improcedente'?'× Improcedente':'◷ Pendente','calendar-service-status '+e.review));
+      card.onclick=()=>openDetails(e.id);
+      const entry=node('div',undefined,'service-entry '+e.priority), validation=node('select',undefined,'card-validation');
+      validation.setAttribute('aria-label',`Validação de ${e.team}, OSE ${e.ose || 'não informada'}`);
+      for(const [value,label] of Object.entries(reviewLabels)){const option=node('option',label);option.value=value;validation.append(option);}
+      validation.value=e.review;
+      validation.onchange=async()=>{
+        validation.disabled=true;
+        try{await api('/api/ptp/'+e.id,{method:'PUT',body:JSON.stringify({...e,review:validation.value})});await load();message('ptp-message','Validação salva.',true);}
+        catch(error){validation.value=e.review;validation.disabled=false;message('ptp-message',error.message);}
+      };
+      entry.append(card,validation);stack.append(entry);
     }
     if(!items.length)stack.append(node('span','Sem serviços','calendar-no-service'));
     cell.append(stack);grid.append(cell);
   }
-  $('total').textContent=loaded?events.length:'—';$('pending').textContent=loaded?events.filter(e=>e.review!=='coerente').length:'—';$('urgent').textContent=loaded?events.filter(e=>['alta','urgente'].includes(e.priority)).length:'—';
+  $('total').textContent=loaded?events.length:'—';$('pending').textContent=loaded?events.filter(e=>e.review==='pendente').length:'—';$('urgent').textContent=loaded?events.filter(e=>['alta','urgente'].includes(e.priority)).length:'—';
   $('day-title').textContent='Serviços de '+selected.split('-').reverse().join('/');
   const list=$('day-events');list.replaceChildren();
   const items=events.filter(e=>e.day===selected);
@@ -112,7 +121,7 @@ function render(){
 }
 async function load(){const serial=++generation;loaded=false;events=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;loaded=true;render();}catch(error){if(serial===generation)message('ptp-message',error.message);}finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}}
 function move(delta){const [y,m]=month.split('-').map(Number);const date=new Date(y,m-1+delta,1);month=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;selected=month+'-01';load();}
-function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose'])$(name).value=event[name];$('notes').required=$('review').value==='revisar';$('editor').showModal();}
+function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose'])$(name).value=event[name];$('notes').required=false;$('editor').showModal();}
 let viewingId=null;
 function openDetails(id){
   try{
@@ -135,7 +144,7 @@ $('details-edit').onclick=()=>{
 };
 function payload(){return {...Object.fromEntries(new FormData(form)),...(editing?{id:editing.id,version:editing.version}:{})};}
 async function submit(checking){if(!form.reportValidity())return;const data=payload();$('save').disabled=$('validate').disabled=true;try{if(checking){const result=await api('/api/ptp/validate',{method:'POST',body:JSON.stringify(data)});message('form-message',result.message,true);}else{await api('/api/ptp'+(editing?'/'+editing.id:''),{method:editing?'PUT':'POST',body:JSON.stringify(data)});$('editor').close();selected=data.day;month=selected.slice(0,7);await load();}}catch(error){message('form-message',error.message);}finally{$('save').disabled=$('validate').disabled=false;}}
-$('previous').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{selected=today;month=today.slice(0,7);load();};$('refresh').onclick=load;$('new').onclick=()=>openEditor();$('close').onclick=()=>$('editor').close();$('review').onchange=()=>{$('notes').required=$('review').value==='revisar';};$('validate').onclick=()=>submit(true);form.onsubmit=e=>{e.preventDefault();submit(false);};load();
+$('previous').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{selected=today;month=today.slice(0,7);load();};$('refresh').onclick=load;$('new').onclick=()=>openEditor();$('close').onclick=()=>$('editor').close();$('review').onchange=()=>{$('notes').required=false;};$('validate').onclick=()=>submit(true);form.onsubmit=e=>{e.preventDefault();submit(false);};load();
 
 window.addEventListener('storage',event=>{if(event.key===STORAGE_KEY || event.key===null)load();});
 $('export').onclick=()=>{

@@ -52,7 +52,7 @@ Para reiniciar manualmente: `bash .devcontainer/start.sh`. Os logs ficam em `.ru
 
 ## Cronograma PTP
 
-A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe, subestação, tipo de equipe, serviço, prioridade e revisão de coerência. Permite incluir, editar e excluir; exige observações quando a revisão estiver marcada como “Necessita revisão”. A conferência automática verifica preenchimento e impede OSEs repetidas; para serviços sem OSE, impede dois cadastros da mesma equipe no mesmo dia. Ela não substitui a conferência técnica pelo responsável. Alterações concorrentes são detectadas para não sobrescrever edições de outra pessoa.
+A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe, subestação, tipo de equipe, serviço, prioridade e revisão de coerência. Permite incluir, editar e excluir; oferece validação Ok, Incoerente ou Improcedente e observações opcionais. A conferência automática verifica preenchimento e impede OSEs repetidas; para serviços sem OSE, impede dois cadastros da mesma equipe no mesmo dia. Ela não substitui a conferência técnica pelo responsável. Alterações concorrentes são detectadas para não sobrescrever edições de outra pessoa.
 
 ### Armazenamento no navegador
 
@@ -76,4 +76,4 @@ O arquivo é lido inteiramente no navegador, em um Web Worker, sem upload ao Ver
 
 ### Visualizar e editar pelo calendário
 
-Os cartões do calendário mostram equipe, SE_AL/serviço, data prevista, OSE e conferência. As cores dos pontos representam a prioridade. Role dentro do dia para acessar todos os serviços; clique no cartão para abrir os detalhes e depois em **Editar serviço**. O status **✓ Ok** aparece apenas quando a coerência está marcada como conferida. Os demais serviços exibem **Pendente** ou **Necessita revisão**. A lista abaixo do calendário mantém as ações Visualizar, Editar e Excluir.
+Os cartões do calendário mostram equipe, SE_AL/serviço, data prevista, OSE e conferência. As cores dos pontos representam a prioridade. Role dentro do dia para acessar todos os serviços; clique no cartão para abrir os detalhes e depois em **Editar serviço**. O status **✓ Ok** aparece apenas quando a coerência está marcada como conferida. Os demais serviços exibem **Pendente**, **Incoerente** ou **Improcedente**. A caixa de validação em cada cartão permite salvar a classificação diretamente. As cores originais claras e verdes do sistema são preservadas. Registros antigos continuam aceitos. A lista abaixo do calendário mantém as ações Visualizar, Editar e Excluir.

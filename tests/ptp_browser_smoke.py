@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     page.locator('#notes').fill('Conferir recursos disponíveis')
     page.get_by_role('button',name='Salvar serviço').click()
     page.locator('#editor').wait_for(state='hidden')
-    page.locator('.day-event').filter(has_text='Necessita revisão').wait_for()
+    page.locator('.day-event').filter(has_text='Incoerente').wait_for()
     page.screenshot(path=str(out/'ptp-desktop.png'),full_page=True)
     page.set_viewport_size({'width':390,'height':844})
     page.screenshot(path=str(out/'ptp-mobile.png'),full_page=True)
