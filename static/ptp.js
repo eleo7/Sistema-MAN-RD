@@ -1,19 +1,20 @@
 const $ = (id) => document.getElementById(id);
 const priorityLabels = {baixa:'Baixa', media:'Média', alta:'Alta', urgente:'Urgente'};
+const executionLabels={programado:'Programado',em_execucao:'Em execução',concluido:'Concluído',cancelado:'Cancelado'};
 const reviewLabels = {pendente:'Pendente de conferência', coerente:'Ok', revisar:'Incoerente', improcedente:'Improcedente'};
 const today = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-let selected = today, month = today.slice(0,7), events = [], editing = null, generation = 0, loaded = false;
+let selected = today, month = today.slice(0,7), events = [], allEvents = [], editing = null, generation = 0, loaded = false;
 const form = $('ptp-form');
 function node(tag, text, cls) {const el=document.createElement(tag); if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
 function message(id, text, success=false){const el=$(id);el.textContent=text;el.hidden=!text;el.classList.toggle('success',success);}
 const STORAGE_KEY = 'man-rd-ptp-v1';
-const fields = ['day','team','substation','team_type','service','priority','review','notes','ose'];
+const fields = ['day','team','substation','team_type','service','priority','review','notes','ose','execution'];
 const recordKey = e => e.ose ? 'ose:'+teamKey(e.ose) : 'team:'+e.day+'|'+teamKey(e.team);
 const teamKey = value => value.normalize('NFKC').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 function validateEvent(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Agendamento inválido.');
   const result = {};
-  raw = {...raw, ose: raw.ose ?? ''};
+  raw = {...raw, ose: raw.ose ?? '', execution: raw.execution ?? 'programado'};
   for (const field of fields) {
     if(typeof raw[field] !== 'string') throw new Error('Campos do agendamento inválidos.');
     const value=raw[field].trim();
@@ -23,6 +24,7 @@ function validateEvent(raw) {
   const date = new Date(result.day+'T12:00:00Z');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(result.day) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==result.day) throw new Error('Data inválida.');
   if(!Object.hasOwn(priorityLabels,result.priority) || !Object.hasOwn(reviewLabels,result.review)) throw new Error('Prioridade ou conferência inválida.');
+  if(!Object.hasOwn(executionLabels,result.execution))throw new Error('Situação de execução inválida.');
   if(raw.id!==undefined) {
     if(typeof raw.id!=='string' || !/^[a-zA-Z0-9-]{1,80}$/.test(raw.id) || !Number.isSafeInteger(raw.version) || raw.version<1) throw new Error('Identificação do agendamento inválida.');
     result.id=raw.id;result.version=raw.version;
@@ -54,7 +56,7 @@ async function withStorageLock(action) {
 async function api(url, options={}) {
   return withStorageLock(()=>{
     const records=readRecords();
-    if(!options.method)return {events:records.filter(e=>e.day.startsWith(new URL(url,location.origin).searchParams.get('month')+'-')).sort((a,b)=>a.day.localeCompare(b.day)||a.team.localeCompare(b.team))};
+    if(!options.method)return {allEvents:records,events:records.filter(e=>e.day.startsWith(new URL(url,location.origin).searchParams.get('month')+'-')).sort((a,b)=>a.day.localeCompare(b.day)||a.team.localeCompare(b.team))};
     const raw=JSON.parse(options.body), id=url.split('/').pop(), current=records.find(e=>e.id===id);
     if(options.method==='DELETE') {
       if(!current || raw.version!==current.version)throw new Error('O agendamento mudou ou foi removido. Atualize o calendário.');
@@ -70,19 +72,24 @@ async function api(url, options={}) {
 }
 let viewMode='calendar', agendaPage=1;
 const dayScrollPositions=new Map();
-const filterIds=['filter-search','filter-team','filter-substation','filter-priority','filter-review'];
+const filterIds=['filter-search','filter-team','filter-substation','filter-priority','filter-review','filter-execution'];
 const searchKey=value=>teamKey(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-function filteredEvents(){
+function weekDates(){
+  const first=new Date(selected+'T12:00:00Z');first.setUTCDate(first.getUTCDate()-((first.getUTCDay()+6)%7));
+  return Array.from({length:7},(_,i)=>{const d=new Date(first);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);});
+}
+function activeEvents(){if(viewMode!=='week')return events;const days=weekDates();return allEvents.filter(e=>e.day>=days[0]&&e.day<=days[6]);}
+function filteredEvents(source=activeEvents()){
   const query=searchKey($('filter-search').value);
-  return events.filter(e=>(!query || searchKey([e.team,e.ose,e.substation,e.service,e.team_type,e.notes].join(' ')).includes(query)) &&
+  return source.filter(e=>(!query || searchKey([e.team,e.ose,e.substation,e.service,e.team_type,e.notes].join(' ')).includes(query)) &&
     (!$('filter-team').value || e.team===$('filter-team').value) &&
     (!$('filter-substation').value || e.substation===$('filter-substation').value) &&
     (!$('filter-priority').value || e.priority===$('filter-priority').value) &&
-    (!$('filter-review').value || e.review===$('filter-review').value));
+    (!$('filter-review').value || e.review===$('filter-review').value) && (!$('filter-execution').value || e.execution===$('filter-execution').value));
 }
 function refreshFilterOptions(){
   for(const [id,field,label] of [['filter-team','team','Todas as equipes'],['filter-substation','substation','Todas as localidades']]){
-    const select=$(id), chosen=select.value, values=[...new Set(events.map(e=>e[field]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    const select=$(id), chosen=select.value, values=[...new Set(activeEvents().map(e=>e[field]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     if(chosen && !values.includes(chosen))values.push(chosen);
     select.replaceChildren();const all=node('option',label);all.value='';select.append(all);
     for(const value of values){const option=node('option',value);option.value=value;select.append(option);}select.value=chosen;
@@ -100,13 +107,33 @@ function renderAgenda(){
     team.append(node('strong',e.team),node('small',e.ose?'OSE '+e.ose:'Sem OSE'));
     service.append(node('strong',e.substation),node('small',e.service));
     const view=node('button','Visualizar','ptp-button'),edit=node('button','Editar','ptp-button');view.onclick=()=>openDetails(e.id);edit.onclick=()=>openEditor(e);actions.append(view,edit);
-    row.append(node('td',e.day.split('-').reverse().join('/')),team,service,node('td',priorityLabels[e.priority]),node('td',reviewLabels[e.review]),actions);body.append(row);
+    row.append(node('td',e.day.split('-').reverse().join('/')),team,service,node('td',priorityLabels[e.priority]),node('td',reviewLabels[e.review]),node('td',executionLabels[e.execution]),actions);body.append(row);
   }
-  if(!results.length){const row=node('tr'),cell=node('td',loaded?'Nenhum serviço encontrado. Ajuste os filtros ou selecione outro mês.':'Carregando programação…','empty-state');cell.colSpan=6;row.append(cell);body.append(row);}
+  if(!results.length){const row=node('tr'),cell=node('td',loaded?'Nenhum serviço encontrado. Ajuste os filtros ou selecione outro mês.':'Carregando programação…','empty-state');cell.colSpan=7;row.append(cell);body.append(row);}
   $('agenda-count').textContent=`${results.length} serviços encontrados`;$('agenda-page').textContent=`Página ${agendaPage} de ${pages}`;
   $('agenda-previous').disabled=agendaPage===1;$('agenda-next').disabled=agendaPage===pages;
 }
-function setView(mode){viewMode=mode;$('calendar-view').hidden=mode!=='calendar';$('agenda-view').hidden=mode!=='list';$('day-section').hidden=mode!=='calendar';$('view-calendar').setAttribute('aria-pressed',String(mode==='calendar'));$('view-list').setAttribute('aria-pressed',String(mode==='list'));renderAgenda();}
+function renderWeek(){
+  const days=weekDates(), visible=filteredEvents(), table=$('week-table');table.replaceChildren();
+  const header=node('tr');header.append(node('th','Equipe'));
+  for(const day of days){const cell=node('th');cell.append(node('strong',new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))),node('small',day.split('-').reverse().join('/')));header.append(cell);}
+  const head=node('thead');head.append(header);table.append(head);const body=node('tbody');
+  const roster=filteredEvents(allEvents.filter(e=>e.day.startsWith(month+'-')||(e.day>=days[0]&&e.day<=days[6])));
+  const teams=new Map(roster.map(e=>[teamKey(e.team),e.team]));
+  for(const [key,name] of [...teams.entries()].sort((a,b)=>a[1].localeCompare(b[1],'pt-BR'))){
+    const row=node('tr'),label=node('th',name);label.scope='row';row.append(label);
+    for(const day of days){const cell=node('td'),items=visible.filter(e=>teamKey(e.team)===key&&e.day===day);
+      if(!items.length)cell.append(node('span','Sem serviços','week-empty'));
+      for(const e of items){const button=node('button',undefined,'week-service '+e.execution);button.type='button';button.setAttribute('aria-label',`Visualizar ${e.team}, OSE ${e.ose||'não informada'}, ${day}`);button.append(node('strong',e.substation),node('span',e.service),node('small',e.ose?'OSE '+e.ose:'Sem OSE'),node('span',executionLabels[e.execution],'execution-badge '+e.execution));button.onclick=()=>openDetails(e.id);cell.append(button);}
+      row.append(cell);
+    }body.append(row);
+  }
+  if(!teams.size){const row=node('tr'),cell=node('td','Nenhuma equipe encontrada no período com os filtros atuais.','empty-state');cell.colSpan=8;row.append(cell);body.append(row);}table.append(body);
+  $('week-date').value=selected;$('week-range').textContent=`${days[0].split('-').reverse().join('/')} a ${days[6].split('-').reverse().join('/')}`;
+}
+function setView(mode){viewMode=mode;$('calendar-view').hidden=mode!=='calendar';$('agenda-view').hidden=mode!=='list';$('week-view').hidden=mode!=='week';$('day-section').hidden=mode!=='calendar';for(const name of ['calendar','list','week'])$('view-'+name).setAttribute('aria-pressed',String(mode===name));render();}
+$('view-week').onclick=()=>setView('week');
+$('week-date').onchange=()=>{if($('week-date').value){selected=$('week-date').value;month=selected.slice(0,7);load();}};
 for(const id of filterIds)$(id).addEventListener(id==='filter-search'?'input':'change',()=>{agendaPage=1;render();});
 $('clear-filters').onclick=()=>{for(const id of filterIds)$(id).value='';agendaPage=1;render();};
 $('view-calendar').onclick=()=>setView('calendar');$('view-list').onclick=()=>setView('list');
@@ -114,23 +141,25 @@ $('agenda-sort').onchange=()=>{agendaPage=1;renderAgenda();};
 $('agenda-previous').onclick=()=>{agendaPage--;renderAgenda();};$('agenda-next').onclick=()=>{agendaPage++;renderAgenda();};
 $('month-picker').onchange=()=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test($('month-picker').value)){month=$('month-picker').value;selected=month+'-01';agendaPage=1;load();}};
 $('export-filtered').onclick=()=>{
-  const rows=[['DATA DA PROGRAMAÇÃO','EQUIPE','SE_AL','OSE','TIPO DE EQUIPE','SERVIÇO','PRIORIDADE','VALIDAÇÃO','OBSERVAÇÕES'],...sortedResults().map(e=>[e.day.split('-').reverse().join('/'),e.team,e.substation,e.ose,e.team_type,e.service,priorityLabels[e.priority],reviewLabels[e.review],e.notes])];
+  const rows=[['DATA DA PROGRAMAÇÃO','EQUIPE','SE_AL','OSE','TIPO DE EQUIPE','SERVIÇO','PRIORIDADE','VALIDAÇÃO','EXECUÇÃO','OBSERVAÇÕES'],...sortedResults().map(e=>[e.day.split('-').reverse().join('/'),e.team,e.substation,e.ose,e.team_type,e.service,priorityLabels[e.priority],reviewLabels[e.review],executionLabels[e.execution],e.notes])];
   const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
   const content='\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n');
-  const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='cronograma-ptp-'+month+'-filtrado.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='cronograma-ptp-'+(viewMode==='week'?weekDates()[0]+'-semana':month)+'-filtrado.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 function render(){
   if(loaded)refreshFilterOptions();
   const visible=filteredEvents();
   $('month-picker').value=month;
-  $('filter-summary').textContent=loaded?`${visible.length} de ${events.length} serviços do mês · ${new Set(visible.map(e=>e.team)).size} equipes`:'Carregando programação…';
+  $('filter-summary').textContent=loaded?`${visible.length} de ${activeEvents().length} serviços ${viewMode==='week'?'da semana':'do mês'} · ${new Set(visible.map(e=>e.team)).size} equipes`:'Carregando programação…';
   const reviewed=visible.filter(e=>e.review!=='pendente').length;
   $('progress-label').textContent=`${reviewed} de ${visible.length} serviços conferidos`;
   $('review-progress').value=visible.length?Math.round(reviewed/visible.length*100):0;
   $('export-filtered').disabled=!loaded||!visible.length;
-  renderAgenda();
+  renderAgenda();renderWeek();
+  $('previous').setAttribute('aria-label',viewMode==='week'?'Semana anterior':'Mês anterior');$('next').setAttribute('aria-label',viewMode==='week'?'Próxima semana':'Próximo mês');
   const [year,m]=month.split('-').map(Number);
   $('month-title').textContent=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date(year,m-1,1));
+  if(viewMode==='week')$('month-title').textContent='Programação semanal';
   const grid=$('calendar');
   for(const stack of grid.querySelectorAll('.day-card-list[data-populated="true"]'))dayScrollPositions.set(stack.dataset.day,stack.scrollTop);
   grid.replaceChildren();
@@ -150,6 +179,7 @@ function render(){
       title.append(node('span','','priority-dot'),node('strong',e.team));
       const summary=node('span',`${e.substation} · ${e.service}`,'calendar-service-summary');summary.title=`${e.substation} · ${e.service}`;
       card.append(title,summary,node('span','Início previsto: '+e.day.split('-').reverse().join('/'),'calendar-service-date'));
+      card.append(node('span',executionLabels[e.execution],'execution-badge '+e.execution));
       if(e.ose)card.append(node('span','OSE '+e.ose,'calendar-service-ose'));
       card.append(node('span',e.review==='coerente'?'✓ Ok':e.review==='revisar'?'! Incoerente':e.review==='improcedente'?'× Improcedente':'◷ Pendente','calendar-service-status '+e.review));
       card.onclick=()=>openDetails(e.id);
@@ -174,16 +204,16 @@ function render(){
   if(!items.length)list.append(node('p',loaded?'Nenhum serviço neste dia com os filtros atuais. Selecione outra data, limpe os filtros ou adicione um serviço.':'Aguardando a leitura do cronograma.','empty-state'));
   for(const e of items){
     const card=node('article',undefined,'day-event');card.append(node('h3',e.team),node('p',`${e.substation} · ${e.team_type}${e.ose ? ' · OSE '+e.ose : ''}`,'event-meta'));
-    const badges=node('div',undefined,'event-badges');badges.append(node('span','Prioridade: '+priorityLabels[e.priority],'event-badge'),node('span',reviewLabels[e.review],'event-badge'));card.append(badges,node('p',e.service));
+    const badges=node('div',undefined,'event-badges');badges.append(node('span','Prioridade: '+priorityLabels[e.priority],'event-badge'),node('span',reviewLabels[e.review],'event-badge'),node('span',executionLabels[e.execution],'execution-badge '+e.execution));card.append(badges,node('p',e.service));
     if(e.notes)card.append(node('p','Conferência: '+e.notes,'event-meta'));
     const controls=node('div',undefined,'event-controls'),view=node('button','Visualizar','ptp-button'),edit=node('button','Editar','ptp-button'),remove=node('button','Excluir','ptp-button');
     edit.onclick=()=>openEditor(e);remove.onclick=async()=>{if(!confirm(`Excluir o serviço de ${e.team} em ${e.day.split('-').reverse().join('/')}?`))return;remove.disabled=true;try{await api('/api/ptp/'+e.id,{method:'DELETE',body:JSON.stringify({version:e.version})});await load();}catch(error){message('ptp-message',error.message);}finally{remove.disabled=false;}};
     view.onclick=()=>openDetails(e.id);controls.append(view,edit,remove);card.append(controls);list.append(card);
   }
 }
-async function load(){const serial=++generation;loaded=false;events=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;loaded=true;render();}catch(error){if(serial===generation)message('ptp-message',error.message);}finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}}
-function move(delta){const [y,m]=month.split('-').map(Number);const date=new Date(y,m-1+delta,1);month=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;selected=month+'-01';load();}
-function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose'])$(name).value=event[name];$('notes').required=false;$('editor').showModal();}
+async function load(){const serial=++generation;loaded=false;events=[];allEvents=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;allEvents=result.allEvents;loaded=true;render();}catch(error){if(serial===generation)message('ptp-message',error.message);}finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}}
+function move(delta){if(viewMode==='week'){const day=new Date(selected+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+delta*7);selected=day.toISOString().slice(0,10);month=selected.slice(0,7);load();return;}const [y,m]=month.split('-').map(Number);const date=new Date(y,m-1+delta,1);month=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;selected=month+'-01';load();}
+function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose','execution'])$(name).value=event[name];$('notes').required=false;$('editor').showModal();}
 let viewingId=null;
 function openDetails(id){
   try{
@@ -191,7 +221,7 @@ function openDetails(id){
     if(!event)throw new Error('O serviço foi removido. Atualize o calendário.');
     viewingId=id;$('details-title').textContent=event.team;
     const body=$('service-details');body.replaceChildren();
-    const data=[['Data da programação',event.day.split('-').reverse().join('/')],['SE_AL / Subestação',event.substation],['OSE',event.ose||'Não informada'],['Tipo de equipe',event.team_type],['Prioridade',priorityLabels[event.priority]],['Validação de coerência',reviewLabels[event.review]],['Serviço',event.service],['Observações',event.notes||'Sem observações']];
+    const data=[['Data da programação',event.day.split('-').reverse().join('/')],['SE_AL / Subestação',event.substation],['OSE',event.ose||'Não informada'],['Tipo de equipe',event.team_type],['Prioridade',priorityLabels[event.priority]],['Situação da execução',executionLabels[event.execution]],['Validação de coerência',reviewLabels[event.review]],['Serviço',event.service],['Observações',event.notes||'Sem observações']];
     for(const [label,value] of data){const item=node('div',undefined,'detail-item');item.append(node('dt',label),node('dd',value));body.append(item);}
     $('details-dialog').showModal();
   }catch(error){message('ptp-message',error.message);}
