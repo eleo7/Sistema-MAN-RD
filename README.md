@@ -73,3 +73,7 @@ A prévia informa novos serviços, duplicados, divergências e linhas inválidas
 Se houver TIPO DA DEMANDA, seu texto é aproveitado na descrição do serviço. Os demais valores iniciais são: tipo de equipe Não informado, prioridade Média e conferência Pendente. Revise-os após importar. OSE também pode ser editada no formulário manual. Backups anteriores sem OSE continuam aceitos.
 
 O arquivo é lido inteiramente no navegador, em um Web Worker, sem upload ao Vercel. Filtros visuais do Excel (incluindo agrupamentos por mês/ano) são ignorados na cópia em memória: todas as linhas da aba são analisadas, inclusive as ocultas pelo filtro. O arquivo original não é alterado. Linhas apenas formatadas e vazias não contam no limite. A leitura tem limite de dois minutos; para arquivos muito complexos, salve somente a aba desejada como CSV. Os agendamentos continuam salvos exclusivamente no navegador; exporte backups. Não é necessário PostgreSQL.
+
+### Visualizar e editar pelo calendário
+
+Os cartões do calendário mostram equipe, SE_AL/serviço, data prevista, OSE e conferência. As cores dos pontos representam a prioridade. Role dentro do dia para acessar todos os serviços; clique no cartão para abrir os detalhes e depois em **Editar serviço**. O status **✓ Ok** aparece apenas quando a coerência está marcada como conferida. Os demais serviços exibem **Pendente** ou **Necessita revisão**. A lista abaixo do calendário mantém as ações Visualizar, Editar e Excluir.
