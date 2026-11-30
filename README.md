@@ -52,7 +52,7 @@ Para reiniciar manualmente: `bash .devcontainer/start.sh`. Os logs ficam em `.ru
 
 ## Cronograma PTP
 
-A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe, subestação, tipo de equipe, serviço, prioridade e revisão de coerência. Permite incluir, editar e excluir; exige observações quando a revisão estiver marcada como “Necessita revisão”. A conferência automática verifica preenchimento e impede dois serviços da mesma equipe no mesmo dia (programação diária, sem divisão em turnos). Ela não substitui a conferência técnica pelo responsável. Alterações concorrentes são detectadas para não sobrescrever edições de outra pessoa.
+A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe, subestação, tipo de equipe, serviço, prioridade e revisão de coerência. Permite incluir, editar e excluir; exige observações quando a revisão estiver marcada como “Necessita revisão”. A conferência automática verifica preenchimento e impede OSEs repetidas; para serviços sem OSE, impede dois cadastros da mesma equipe no mesmo dia. Ela não substitui a conferência técnica pelo responsável. Alterações concorrentes são detectadas para não sobrescrever edições de outra pessoa.
 
 ### Armazenamento no navegador
 
@@ -63,3 +63,13 @@ Use **Exportar backup** para baixar todos os meses em JSON e **Importar backup**
 Nenhum dado existente no banco é apagado ou migrado por esta alteração. Caso tenha usado a versão anterior, será necessário exportar esses dados separadamente. A tabela anterior pode continuar no Supabase, mas a aplicação não a consulta mais.
 
 Validação local: `.venv/bin/python -m pytest -q` e, com o servidor iniciado, `.venv/bin/python tests/ptp_browser_smoke.py` e `.venv/bin/python tests/ptp_local_smoke.py`.
+
+### Importar planilha PTP
+
+Use **Importar planilha** e selecione XLSX ou CSV (até 4 MB, 10.000 linhas e 200 colunas). A aba Orçamento é selecionada quando existe; outras abas podem ser escolhidas. São obrigatórias as colunas **EQUIPE**, **DATA DA PROGRAMAÇÃO**, **SE_AL** e **OSE**. Acentos, espaços e underscores dos cabeçalhos são normalizados. Datas Excel, DD/MM/AAAA e AAAA-MM-DD são aceitas. Em CSV, identificadores com zeros iniciais são mantidos; no Excel, armazene-os como texto para preservar os zeros. Fórmulas precisam ter resultado salvo pelo Excel; não são executadas pelo sistema.
+
+A prévia informa novos serviços, duplicados, divergências e linhas inválidas. Somente os novos válidos são importados após confirmação. **OSE é a chave de duplicidade**, inclusive entre dias: uma OSE já presente com equipe, data ou SE_AL diferentes é sinalizada para revisão e não sobrescreve o serviço. Reimportar a mesma planilha não duplica o cronograma. Para reprogramar uma OSE existente, edite o cadastro. OSEs diferentes da mesma equipe no mesmo dia são permitidas.
+
+Se houver TIPO DA DEMANDA, seu texto é aproveitado na descrição do serviço. Os demais valores iniciais são: tipo de equipe Não informado, prioridade Média e conferência Pendente. Revise-os após importar. OSE também pode ser editada no formulário manual. Backups anteriores sem OSE continuam aceitos.
+
+O arquivo é enviado temporariamente ao servidor apenas para leitura e não é gravado em disco ou banco. Os agendamentos continuam salvos exclusivamente no navegador; exporte backups. Não é necessário PostgreSQL.

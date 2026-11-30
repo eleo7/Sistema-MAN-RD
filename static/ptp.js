@@ -7,15 +7,17 @@ const form = $('ptp-form');
 function node(tag, text, cls) {const el=document.createElement(tag); if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
 function message(id, text, success=false){const el=$(id);el.textContent=text;el.hidden=!text;el.classList.toggle('success',success);}
 const STORAGE_KEY = 'man-rd-ptp-v1';
-const fields = ['day','team','substation','team_type','service','priority','review','notes'];
+const fields = ['day','team','substation','team_type','service','priority','review','notes','ose'];
+const recordKey = e => e.ose ? 'ose:'+teamKey(e.ose) : 'team:'+e.day+'|'+teamKey(e.team);
 const teamKey = value => value.normalize('NFKC').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 function validateEvent(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Agendamento inválido.');
   const result = {};
+  raw = {...raw, ose: raw.ose ?? ''};
   for (const field of fields) {
     if(typeof raw[field] !== 'string') throw new Error('Campos do agendamento inválidos.');
     const value=raw[field].trim();
-    if((!value && field!=='notes') || value.length>(['service','notes'].includes(field)?3000:160)) throw new Error('Preencha os campos obrigatórios e confira o tamanho dos textos.');
+    if((!value && !['notes','ose'].includes(field)) || value.length>(['service','notes'].includes(field)?3000:160)) throw new Error('Preencha os campos obrigatórios e confira o tamanho dos textos.');
     result[field]=value;
   }
   const date = new Date(result.day+'T12:00:00Z');
@@ -32,8 +34,8 @@ function checkedRecords(records) {
   if(!Array.isArray(records) || records.length>10000) throw new Error('Arquivo de cronograma inválido ou muito grande.');
   const ids=new Set(), teams=new Set();
   return records.map(raw=>{
-    const e=validateEvent(raw), key=e.day+'|'+teamKey(e.team);
-    if(!e.id || ids.has(e.id) || teams.has(key)) throw new Error('O cronograma contém identificadores repetidos ou conflito de equipe no mesmo dia.');
+    const e=validateEvent(raw), key=recordKey(e);
+    if(!e.id || ids.has(e.id) || teams.has(key)) throw new Error('O cronograma contém identificadores repetidos ou OSE repetida ou conflito de equipe sem OSE no mesmo dia.');
     ids.add(e.id);teams.add(key);return e;
   });
 }
@@ -61,8 +63,8 @@ async function api(url, options={}) {
     }
     const data=validateEvent(raw), checking=id==='validate';
     if(options.method==='PUT' && (!current || current.version!==raw.version))throw new Error('O agendamento foi alterado em outra aba. Atualize antes de editar.');
-    if(records.some(e=>e.day===data.day && teamKey(e.team)===teamKey(data.team) && e.id!==(checking?data.id:current?.id)))throw new Error('Conflito: esta equipe já tem um serviço programado neste dia.');
-    if(checking)return {message:'Campos completos e nenhuma duplicidade de equipe neste dia. A conferência técnica deve ser registrada no campo de coerência.'};
+    if(records.some(e=>recordKey(e)===recordKey(data) && e.id!==(checking?data.id:current?.id)))throw new Error('Conflito: esta OSE já foi cadastrada, ou a equipe já possui um serviço sem OSE neste dia.');
+    if(checking)return {message:'Campos completos e nenhuma duplicidade de OSE ou de equipe sem OSE neste dia. A conferência técnica deve ser registrada no campo de coerência.'};
     const saved={...data,id:current?.id||crypto.randomUUID(),version:current?current.version+1:1};
     writeRecords([...records.filter(e=>e.id!==saved.id),saved]);return {event:saved};
   });
@@ -77,7 +79,7 @@ function render(){
     const cell=node('button',undefined,'calendar-day'+(day===selected?' selected':'')+(day===today?' today':''));cell.type='button';
     cell.setAttribute('aria-label',`${d}/${m}/${year}, ${items.length} serviços`);cell.setAttribute('aria-pressed',String(day===selected));
     cell.append(node('span',String(d),'date-number'));
-    for(const e of items.slice(0,3)){const chip=node('span',e.team+' · '+e.substation,'event-chip '+e.priority);chip.title=`${e.team} — ${e.substation} — ${e.team_type} — ${priorityLabels[e.priority]}`;cell.append(chip);}
+    for(const e of items.slice(0,3)){const chip=node('span',e.team+' · '+(e.ose || e.substation),'event-chip '+e.priority);chip.title=`${e.team} — ${e.substation} — ${e.team_type} — ${priorityLabels[e.priority]}${e.ose ? ' — OSE '+e.ose : ''}`;cell.append(chip);}
     if(items.length>3)cell.append(node('span',`+ ${items.length-3} serviços`,'more-events'));
     cell.onclick=()=>{selected=day;render();};grid.append(cell);
   }
@@ -87,7 +89,7 @@ function render(){
   const items=events.filter(e=>e.day===selected);
   if(!items.length)list.append(node('p',loaded?'Nenhum serviço programado. Clique em “Novo serviço” para adicionar.':'Aguardando a leitura do cronograma.','empty-state'));
   for(const e of items){
-    const card=node('article',undefined,'day-event');card.append(node('h3',e.team),node('p',`${e.substation} · ${e.team_type}`,'event-meta'));
+    const card=node('article',undefined,'day-event');card.append(node('h3',e.team),node('p',`${e.substation} · ${e.team_type}${e.ose ? ' · OSE '+e.ose : ''}`,'event-meta'));
     const badges=node('div',undefined,'event-badges');badges.append(node('span','Prioridade: '+priorityLabels[e.priority],'event-badge'),node('span',reviewLabels[e.review],'event-badge'));card.append(badges,node('p',e.service));
     if(e.notes)card.append(node('p','Conferência: '+e.notes,'event-meta'));
     const controls=node('div',undefined,'event-controls'),edit=node('button','Editar','ptp-button'),remove=node('button','Excluir','ptp-button');
@@ -97,7 +99,7 @@ function render(){
 }
 async function load(){const serial=++generation;loaded=false;events=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;loaded=true;render();}catch(error){if(serial===generation)message('ptp-message',error.message);}finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}}
 function move(delta){const [y,m]=month.split('-').map(Number);const date=new Date(y,m-1+delta,1);month=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;selected=month+'-01';load();}
-function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes'])$(name).value=event[name];$('notes').required=$('review').value==='revisar';$('editor').showModal();}
+function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose'])$(name).value=event[name];$('notes').required=$('review').value==='revisar';$('editor').showModal();}
 function payload(){return {...Object.fromEntries(new FormData(form)),...(editing?{id:editing.id,version:editing.version}:{})};}
 async function submit(checking){if(!form.reportValidity())return;const data=payload();$('save').disabled=$('validate').disabled=true;try{if(checking){const result=await api('/api/ptp/validate',{method:'POST',body:JSON.stringify(data)});message('form-message',result.message,true);}else{await api('/api/ptp'+(editing?'/'+editing.id:''),{method:editing?'PUT':'POST',body:JSON.stringify(data)});$('editor').close();selected=data.day;month=selected.slice(0,7);await load();}}catch(error){message('form-message',error.message);}finally{$('save').disabled=$('validate').disabled=false;}}
 $('previous').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{selected=today;month=today.slice(0,7);load();};$('refresh').onclick=load;$('new').onclick=()=>openEditor();$('close').onclick=()=>$('editor').close();$('review').onchange=()=>{$('notes').required=$('review').value==='revisar';};$('validate').onclick=()=>submit(true);form.onsubmit=e=>{e.preventDefault();submit(false);};load();
@@ -129,4 +131,69 @@ $('backup-file').onchange=async event=>{
     });
     await load();message('ptp-message','Backup importado com sucesso.',true);
   } catch(error){message('ptp-message','Não foi possível importar: '+error.message);} finally {event.target.value='';}
+};
+
+let spreadsheetResult=null, spreadsheetGeneration=0;
+function analyzeSpreadsheet(result, existing) {
+  const seen=new Map(existing.map(e=>[recordKey(e),e])), fresh=[], duplicates=[], conflicts=[];
+  for(const raw of result.records){
+    const candidate=validateEvent(raw), key=recordKey(candidate), prior=seen.get(key);
+    if(prior){
+      if(['day','team','substation'].every(f=>teamKey(prior[f])===teamKey(candidate[f])))duplicates.push(raw);
+      else conflicts.push(raw);
+    }else{seen.set(key,candidate);fresh.push(candidate);}
+  }
+  return {fresh,duplicates,conflicts};
+}
+function showSpreadsheet(result) {
+  const report=analyzeSpreadsheet(result,readRecords());
+  $('spreadsheet-message').textContent=`${report.fresh.length} novos · ${report.duplicates.length} duplicados ignorados · ${report.conflicts.length} OSEs com divergências · ${result.errors.length} linhas inválidas.`;
+  $('spreadsheet-confirm').disabled=!report.fresh.length;
+  const preview=$('spreadsheet-preview');preview.replaceChildren();
+  const table=node('table'),thead=node('thead'),row=node('tr');
+  for(const label of ['Equipe','Programação','SE_AL','OSE'])row.append(node('th',label));
+  thead.append(row);table.append(thead);const body=node('tbody');
+  for(const e of report.fresh.slice(0,100)){const tr=node('tr');for(const value of [e.team,e.day.split('-').reverse().join('/'),e.substation,e.ose])tr.append(node('td',value));body.append(tr);}
+  table.append(body);preview.append(table);
+  if(report.fresh.length>100)preview.append(node('p','Prévia limitada aos primeiros 100 serviços; todos os novos serão importados.','field-help'));
+  for(const e of report.conflicts.slice(0,100))preview.append(node('p',`Linha ${e.row} — OSE ${e.ose}: equipe, data ou SE_AL diverge do registro já encontrado. Revise essa OSE; a linha não será importada.`,'field-help'));
+  for(const e of result.errors.slice(0,100))preview.append(node('p',`Linha ${e.row}: ${e.message}`,'field-help'));
+  if(report.conflicts.length>100 || result.errors.length>100)preview.append(node('p','A lista de problemas mostra os primeiros 100 casos de cada categoria. Corrija a planilha e analise novamente.','field-help'));
+}
+async function readSpreadsheet(sheet='') {
+  const file=$('spreadsheet-file').files[0];if(!file){spreadsheetGeneration++;spreadsheetResult=null;$('spreadsheet-confirm').disabled=true;return;}
+  const serial=++spreadsheetGeneration;spreadsheetResult=null;
+  $('spreadsheet-confirm').disabled=true;$('spreadsheet-sheet').disabled=true;
+  $('spreadsheet-message').textContent='Lendo e conferindo a planilha…';$('spreadsheet-preview').replaceChildren();
+  try {
+    if(file.size>4*1024*1024)throw new Error('A planilha deve ter no máximo 4 MB.');
+    const data=new FormData();data.append('file',file);if(sheet)data.append('sheet',sheet);
+    const response=await fetch('/api/ptp/spreadsheet',{method:'POST',body:data});
+    const result=await response.json();if(serial!==spreadsheetGeneration)return;
+    if(!response.ok)throw new Error((result.errors||['Não foi possível ler a planilha.']).join('\n'));
+    const select=$('spreadsheet-sheet');select.replaceChildren();
+    for(const name of result.sheets){const option=node('option',name);option.value=name;select.append(option);}
+    select.value=result.sheet;select.disabled=false;
+    spreadsheetResult=result;showSpreadsheet(result);
+  }catch(error){if(serial===spreadsheetGeneration){$('spreadsheet-message').textContent=error.message;$('spreadsheet-confirm').disabled=true;}}
+}
+$('spreadsheet-open').onclick=()=>$('spreadsheet-dialog').showModal();
+$('spreadsheet-close').onclick=()=>$('spreadsheet-dialog').close();
+$('spreadsheet-file').onchange=()=>readSpreadsheet();
+$('spreadsheet-sheet').onchange=event=>readSpreadsheet(event.target.value);
+$('spreadsheet-confirm').onclick=async()=>{
+  if(!spreadsheetResult)return;
+  $('spreadsheet-confirm').disabled=true;
+  try{
+    let report;
+    await withStorageLock(()=>{
+      const existing=readRecords();report=analyzeSpreadsheet(spreadsheetResult,existing);
+      if(report.fresh.length)writeRecords([...existing,...report.fresh.map(e=>({...e,id:crypto.randomUUID(),version:1}))]);
+    });
+    if(report.fresh.length){selected=report.fresh.map(e=>e.day).sort()[0];month=selected.slice(0,7);}
+    await load();
+    showSpreadsheet(spreadsheetResult);
+    $('spreadsheet-message').textContent=`${report.fresh.length} serviços importados. ${report.duplicates.length} duplicados ignorados. ${report.conflicts.length} divergências e ${spreadsheetResult.errors.length} linhas inválidas não foram importadas.`;
+    message('ptp-message',`${report.fresh.length} serviços importados da planilha e salvos neste navegador.`,true);
+  }catch(error){$('spreadsheet-message').textContent=error.message;$('spreadsheet-confirm').disabled=false;}
 };
