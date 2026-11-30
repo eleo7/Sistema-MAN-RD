@@ -36,20 +36,26 @@ self.onmessage=async ({data:{file,sheet}})=>{
       // Drawings are irrelevant to scheduling and some Excel producers use
       // drawing relationships unsupported by ExcelJS. Remove only drawing/media
       // parts and references, preserving cell contents, styles and date formats.
+      // Structured-table metadata is also omitted; its data lives in worksheet cells.
       let total=0, entries=0;
       const files=fflate.unzipSync(new Uint8Array(buffer), {filter: info=>{
         if(++entries>10000)throw new Error('Planilha muito complexa. Salve somente a aba desejada como CSV.');
-        if(/^xl\/(media|drawings)\//.test(info.name))return false;
+        if(/^xl\/(media|drawings|tables)\//.test(info.name))return false;
         total+=info.originalSize;
         if(total>128*1024*1024)throw new Error('A planilha descompactada é muito grande. Salve somente a aba desejada como CSV.');
         return true;
       }});
       for(const name of Object.keys(files)){
-        if(/^xl\/worksheets\/[^/]+\.xml$/.test(name)){
-          const xml=fflate.strFromU8(files[name]).replace(/<(?:[\w]+:)?(?:drawing|legacyDrawing|legacyDrawingHF)\b[^>]*\/\s*>/g,'');
+        if(/^xl\/(?:worksheets|tables)\/[^/]+\.xml$/.test(name)){
+          const xml=fflate.strFromU8(files[name]).replace(/<(?:[\w]+:)?(?:drawing|legacyDrawing|legacyDrawingHF)\b[^>]*\/\s*>/g,'')
+            // Excel's date grouping filters affect display, not cell values.
+            // ExcelJS cannot parse dateGroupItem in table/worksheet filters.
+            .replace(/<(?:[\w]+:)?autoFilter\b[^>]*>[\s\S]*?<\/(?:[\w]+:)?autoFilter\s*>/g,'')
+            .replace(/<(?:[\w]+:)?autoFilter\b[^>]*\/\s*>/g,'')
+            .replace(/<(?:[\w]+:)?tableParts\b[^>]*>[\s\S]*?<\/(?:[\w]+:)?tableParts\s*>/g,'');
           files[name]=fflate.strToU8(xml);
         }else if(name.endsWith('.rels')){
-          const xml=fflate.strFromU8(files[name]).replace(/<Relationship\b[^>]*\/\s*>/g, tag=>/Type=["'][^"']*\/(?:drawing|vmlDrawing|image)["']/.test(tag)?'':tag);
+          const xml=fflate.strFromU8(files[name]).replace(/<Relationship\b[^>]*\/\s*>/g, tag=>/Type=["'][^"']*\/(?:drawing|vmlDrawing|image|table)["']/.test(tag)?'':tag);
           files[name]=fflate.strToU8(xml);
         }
       }
