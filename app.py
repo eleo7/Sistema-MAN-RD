@@ -14,6 +14,8 @@ from documents import generate_docx, generate_pdf, PDF_FONT
 
 ROOT = Path(__file__).parent
 app = Flask(__name__)
+from ptp import ptp
+app.register_blueprint(ptp)
 app.config['MAX_CONTENT_LENGTH'] = 45 * 1024 * 1024
 MODELS = {
     'palmeira': 'supressão de Palmeira Imperial',

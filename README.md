@@ -49,3 +49,28 @@ O comando acima inicia um servidor de desenvolvimento. A publicação de um serv
 No repositório GitHub, abra **Code → Codespaces → Create codespace on main**. A configuração `.devcontainer/devcontainer.json` instala as dependências e inicia a aplicação automaticamente. Após o preparo, abra a aba **Ports** e use **Open in Browser** na porta **5000**. Mantenha a visibilidade da porta privada para uso pessoal.
 
 Para reiniciar manualmente: `bash .devcontainer/start.sh`. Os logs ficam em `.runtime/server.log`. Um Codespace é um ambiente de desenvolvimento e está sujeito à cota e cobrança da conta GitHub; não equivale a hospedagem permanente.
+
+## Cronograma PTP
+
+A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe, subestação, tipo de equipe, serviço, prioridade e revisão de coerência. Permite incluir, editar e excluir; exige observações quando a revisão estiver marcada como “Necessita revisão”. A conferência automática verifica preenchimento e impede dois serviços da mesma equipe no mesmo dia (programação diária, sem divisão em turnos). Ela não substitui a conferência técnica pelo responsável. Alterações concorrentes são detectadas para não sobrescrever edições de outra pessoa.
+
+### Supabase / Vercel
+
+1. No Supabase, abra **Connect** e copie a conexão PostgreSQL do **Session pooler** (porta 5432), com a senha do banco.
+2. No Vercel, em **Settings → Environment Variables**, salve essa conexão como **DATABASE_URL**, no ambiente Production e nos demais ambientes desejados. Não coloque o valor no Git nem no chat. Uma URL HTTPS do Supabase ou uma chave anon não substitui essa conexão PostgreSQL.
+3. Faça um novo deploy. A aplicação usa TLS e cria automaticamente a tabela `ptp_events`; use uma conexão proprietária da tabela, com permissão para criar tabelas. RLS é habilitada sem políticas públicas, para não expor esta tabela pela API REST anônima do Supabase. A aplicação acessa o PostgreSQL diretamente.
+4. Abra **Cronograma PTP**, cadastre um serviço e atualize a página para conferir a persistência.
+
+O cronograma segue o acesso do próprio sistema; esta versão não adiciona contas ou permissões por usuário. Quem tiver acesso à aplicação poderá consultar e editar a programação. Configure o controle de acesso da hospedagem conforme o público desejado.
+
+Sem `DATABASE_URL`, o desenvolvimento local usa `.runtime/ptp.sqlite3` (ignorado no Git). No Vercel, o sistema **não** grava em disco temporário: mostra a configuração pendente e preserva o formulário. Não há migração automática entre o SQLite de desenvolvimento e o Supabase. Os dados locais de teste não são publicados.
+
+Validação local:
+
+```bash
+.venv/bin/python -m pytest -q
+# Com o servidor de desenvolvimento iniciado:
+.venv/bin/python tests/ptp_browser_smoke.py
+```
+
+A conexão real com Supabase e o deploy Vercel precisam ser conferidos no ambiente de produção; os testes locais usam SQLite isolado.

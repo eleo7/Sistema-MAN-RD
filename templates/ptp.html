@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cronograma PTP · Manutenção RD - GYN</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='ptp.js') }}" defer></script></head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="/" aria-label="Manutenção RD - GYN, início"><span class="brand-icon">↯</span><span>Manutenção RD<span class="brand-small">G O I Â N I A</span></span></a>
+  <div class="workspace-label">ÁREA DE TRABALHO</div>
+  <nav aria-label="Menu principal"><a href="/" class="nav-link"><span class="nav-icon">▤</span> Gerador de Ofício AMMA <span class="nav-arrow">›</span></a><a href="/cronograma-ptp" class="nav-active" aria-current="page"><span class="nav-icon">▦</span> Cronograma PTP</a></nav>
+  <div class="sidebar-note"><span class="note-icon">✧</span><strong>Menos burocracia.<br>Mais eficiência.</strong><p>Documentos padronizados para cuidar da nossa rede.</p></div>
+  <div class="creator"><span class="avatar">LN</span><div><strong>Leonardo de Souza Neres</strong><span>Criador do sistema</span></div></div>
+</aside>
+<div class="workspace">
+<header class="topbar"><span>Manutenção RD - GYN <span class="breadcrumb">/</span> <strong>Cronograma PTP</strong></span><span class="environment"><i></i> Ambiente de manutenção</span></header>
+<main>
+<div class="page-heading"><div><div class="eyebrow">PLANEJAMENTO DE EQUIPES</div><h1>Cronograma PTP</h1><p>Organize os serviços, acompanhe prioridades e confira a programação.</p></div><button class="ptp-button primary" id="new">+ Novo serviço</button></div>
+<div id="ptp-message" role="status" aria-live="polite" hidden></div>
+<div class="ptp-stats"><div><strong id="total">—</strong><span>Serviços no mês</span></div><div><strong id="pending">—</strong><span>Conferências pendentes</span></div><div><strong id="urgent">—</strong><span>Alta prioridade ou urgentes</span></div></div>
+<section class="card calendar-card" aria-label="Calendário mensal"><div class="calendar-toolbar"><div class="month-nav"><button id="previous" class="ptp-button" aria-label="Mês anterior">‹</button><h2 id="month-title" aria-live="polite"></h2><button id="next" class="ptp-button" aria-label="Próximo mês">›</button></div><div class="calendar-actions"><button id="today" class="ptp-button">Hoje</button><button id="refresh" class="ptp-button">Atualizar</button></div></div>
+<div class="calendar-scroll"><div class="weekdays" aria-hidden="true"><span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span></div><div id="calendar" class="calendar-grid"></div></div>
+<div class="calendar-legend"><span>● Baixa</span><span>● Média</span><span>● Alta</span><span>● Urgente</span></div></section>
+<section class="card"><div class="section-heading"><div><h2 id="day-title">Serviços do dia</h2><p>Selecione uma data no calendário para consultar a programação completa.</p></div></div><div id="day-events" class="section-body"></div></section>
+<p class="field-help">A conferência automática identifica campos incompletos e uma mesma equipe programada mais de uma vez no dia. A coerência técnica do serviço deve ser conferida pelo responsável.</p>
+<footer class="app-footer"><span>Manutenção RD - GYN</span><span>Desenvolvido por Leonardo de Souza Neres</span></footer>
+</main></div>
+<dialog id="editor" class="ptp-dialog"><form id="ptp-form"><div class="section-heading"><div><h2 id="editor-title">Novo serviço</h2><p>Os campos com * são obrigatórios.</p></div><button type="button" class="ptp-button" id="close" aria-label="Fechar formulário">×</button></div><div class="section-body">
+<div class="field-grid"><div><label for="day">Data *</label><input id="day" name="day" type="date" required></div><div><label for="team">Nome da equipe *</label><input id="team" name="team" maxlength="160" required placeholder="Ex.: Equipe RD 01"></div><div><label for="substation">Subestação *</label><input id="substation" name="substation" maxlength="160" required placeholder="Nome ou sigla da subestação"></div><div><label for="team_type">Tipo de equipe *</label><input id="team_type" name="team_type" maxlength="160" list="team-types" required placeholder="Selecione ou digite"><datalist id="team-types"><option value="Linha viva"><option value="Linha morta"><option value="Poda"><option value="Inspeção"><option value="Manutenção"></datalist></div><div><label for="priority">Prioridade *</label><select id="priority" name="priority"><option value="baixa">Baixa</option><option value="media" selected>Média</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></div><div><label for="review">Validação de coerência *</label><select id="review" name="review"><option value="pendente">Pendente de conferência</option><option value="coerente">Conferido — coerente</option><option value="revisar">Necessita revisão</option></select></div></div>
+<label for="service" class="ptp-label">Informações do serviço *</label><textarea id="service" name="service" rows="3" maxlength="3000" required placeholder="Descreva o serviço, local e recursos previstos"></textarea><label for="notes" class="ptp-label">Observações da conferência <span class="optional">Obrigatório quando necessita revisão</span></label><textarea id="notes" name="notes" rows="2" maxlength="3000" placeholder="Registre ajustes ou justificativas"></textarea>
+<div id="form-message" role="status" aria-live="polite" hidden></div><div class="dialog-actions"><button type="button" class="ptp-button" id="validate">Verificar coerência</button><button type="submit" class="ptp-button primary" id="save">Salvar serviço</button></div></div></form></dialog>
+</body></html>
