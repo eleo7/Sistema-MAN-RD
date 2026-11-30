@@ -68,13 +68,72 @@ async function api(url, options={}) {
     writeRecords([...records.filter(e=>e.id!==saved.id),saved]);return {event:saved};
   });
 }
+let viewMode='calendar', agendaPage=1;
+const filterIds=['filter-search','filter-team','filter-substation','filter-priority','filter-review'];
+const searchKey=value=>teamKey(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function filteredEvents(){
+  const query=searchKey($('filter-search').value);
+  return events.filter(e=>(!query || searchKey([e.team,e.ose,e.substation,e.service,e.team_type,e.notes].join(' ')).includes(query)) &&
+    (!$('filter-team').value || e.team===$('filter-team').value) &&
+    (!$('filter-substation').value || e.substation===$('filter-substation').value) &&
+    (!$('filter-priority').value || e.priority===$('filter-priority').value) &&
+    (!$('filter-review').value || e.review===$('filter-review').value));
+}
+function refreshFilterOptions(){
+  for(const [id,field,label] of [['filter-team','team','Todas as equipes'],['filter-substation','substation','Todas as localidades']]){
+    const select=$(id), chosen=select.value, values=[...new Set(events.map(e=>e[field]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+    if(chosen && !values.includes(chosen))values.push(chosen);
+    select.replaceChildren();const all=node('option',label);all.value='';select.append(all);
+    for(const value of values){const option=node('option',value);option.value=value;select.append(option);}select.value=chosen;
+  }
+}
+function sortedResults(){
+  const order=$('agenda-sort').value, priorities={urgente:0,alta:1,media:2,baixa:3};
+  return [...filteredEvents()].sort((a,b)=>(order==='priority'?priorities[a.priority]-priorities[b.priority]:order==='team'?a.team.localeCompare(b.team,'pt-BR'):0)||a.day.localeCompare(b.day)||a.team.localeCompare(b.team,'pt-BR')||(a.ose||'').localeCompare(b.ose||''));
+}
+function renderAgenda(){
+  const results=sortedResults(), pages=Math.max(1,Math.ceil(results.length/50));agendaPage=Math.min(agendaPage,pages);
+  const body=$('agenda-body');body.replaceChildren();
+  for(const e of results.slice((agendaPage-1)*50,agendaPage*50)){
+    const row=node('tr'),team=node('td'),service=node('td'),actions=node('td');
+    team.append(node('strong',e.team),node('small',e.ose?'OSE '+e.ose:'Sem OSE'));
+    service.append(node('strong',e.substation),node('small',e.service));
+    const view=node('button','Visualizar','ptp-button'),edit=node('button','Editar','ptp-button');view.onclick=()=>openDetails(e.id);edit.onclick=()=>openEditor(e);actions.append(view,edit);
+    row.append(node('td',e.day.split('-').reverse().join('/')),team,service,node('td',priorityLabels[e.priority]),node('td',reviewLabels[e.review]),actions);body.append(row);
+  }
+  if(!results.length){const row=node('tr'),cell=node('td',loaded?'Nenhum serviço encontrado. Ajuste os filtros ou selecione outro mês.':'Carregando programação…','empty-state');cell.colSpan=6;row.append(cell);body.append(row);}
+  $('agenda-count').textContent=`${results.length} serviços encontrados`;$('agenda-page').textContent=`Página ${agendaPage} de ${pages}`;
+  $('agenda-previous').disabled=agendaPage===1;$('agenda-next').disabled=agendaPage===pages;
+}
+function setView(mode){viewMode=mode;$('calendar-view').hidden=mode!=='calendar';$('agenda-view').hidden=mode!=='list';$('day-section').hidden=mode!=='calendar';$('view-calendar').setAttribute('aria-pressed',String(mode==='calendar'));$('view-list').setAttribute('aria-pressed',String(mode==='list'));renderAgenda();}
+for(const id of filterIds)$(id).addEventListener(id==='filter-search'?'input':'change',()=>{agendaPage=1;render();});
+$('clear-filters').onclick=()=>{for(const id of filterIds)$(id).value='';agendaPage=1;render();};
+$('view-calendar').onclick=()=>setView('calendar');$('view-list').onclick=()=>setView('list');
+$('agenda-sort').onchange=()=>{agendaPage=1;renderAgenda();};
+$('agenda-previous').onclick=()=>{agendaPage--;renderAgenda();};$('agenda-next').onclick=()=>{agendaPage++;renderAgenda();};
+$('month-picker').onchange=()=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test($('month-picker').value)){month=$('month-picker').value;selected=month+'-01';agendaPage=1;load();}};
+$('export-filtered').onclick=()=>{
+  const rows=[['DATA DA PROGRAMAÇÃO','EQUIPE','SE_AL','OSE','TIPO DE EQUIPE','SERVIÇO','PRIORIDADE','VALIDAÇÃO','OBSERVAÇÕES'],...sortedResults().map(e=>[e.day.split('-').reverse().join('/'),e.team,e.substation,e.ose,e.team_type,e.service,priorityLabels[e.priority],reviewLabels[e.review],e.notes])];
+  const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+  const content='\uFEFF'+rows.map(row=>row.map(quote).join(';')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='cronograma-ptp-'+month+'-filtrado.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 function render(){
+  if(loaded)refreshFilterOptions();
+  const visible=filteredEvents();
+  $('month-picker').value=month;
+  $('filter-summary').textContent=loaded?`${visible.length} de ${events.length} serviços do mês · ${new Set(visible.map(e=>e.team)).size} equipes`:'Carregando programação…';
+  const reviewed=visible.filter(e=>e.review!=='pendente').length;
+  $('progress-label').textContent=`${reviewed} de ${visible.length} serviços conferidos`;
+  $('review-progress').value=visible.length?Math.round(reviewed/visible.length*100):0;
+  $('export-filtered').disabled=!loaded||!visible.length;
+  renderAgenda();
   const [year,m]=month.split('-').map(Number);
   $('month-title').textContent=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date(year,m-1,1));
   const grid=$('calendar');grid.replaceChildren();
   for(let i=0;i<new Date(year,m-1,1).getDay();i++)grid.append(node('div','','calendar-day empty'));
   for(let d=1;d<=new Date(year,m,0).getDate();d++){
-    const day=`${month}-${String(d).padStart(2,'0')}`, items=events.filter(e=>e.day===day);
+    const day=`${month}-${String(d).padStart(2,'0')}`, items=visible.filter(e=>e.day===day);
     const cell=node('div',undefined,'calendar-day'+(day===selected?' selected':'')+(day===today?' today':''));
     const dayButton=node('button',undefined,'day-selector');dayButton.type='button';
     dayButton.setAttribute('aria-label',`${d}/${m}/${year}, ${items.length} serviços`);dayButton.setAttribute('aria-pressed',String(day===selected));
@@ -102,14 +161,14 @@ function render(){
       };
       entry.append(card,validation);stack.append(entry);
     }
-    if(!items.length)stack.append(node('span','Sem serviços','calendar-no-service'));
+    if(!items.length)stack.append(node('span','Sem serviços nos filtros','calendar-no-service'));
     cell.append(stack);grid.append(cell);
   }
-  $('total').textContent=loaded?events.length:'—';$('pending').textContent=loaded?events.filter(e=>e.review==='pendente').length:'—';$('urgent').textContent=loaded?events.filter(e=>['alta','urgente'].includes(e.priority)).length:'—';
+  $('total').textContent=loaded?visible.length:'—';$('pending').textContent=loaded?visible.filter(e=>e.review==='pendente').length:'—';$('urgent').textContent=loaded?visible.filter(e=>['alta','urgente'].includes(e.priority)).length:'—';
   $('day-title').textContent='Serviços de '+selected.split('-').reverse().join('/');
   const list=$('day-events');list.replaceChildren();
-  const items=events.filter(e=>e.day===selected);
-  if(!items.length)list.append(node('p',loaded?'Nenhum serviço programado. Clique em “Novo serviço” para adicionar.':'Aguardando a leitura do cronograma.','empty-state'));
+  const items=visible.filter(e=>e.day===selected);
+  if(!items.length)list.append(node('p',loaded?'Nenhum serviço neste dia com os filtros atuais. Selecione outra data, limpe os filtros ou adicione um serviço.':'Aguardando a leitura do cronograma.','empty-state'));
   for(const e of items){
     const card=node('article',undefined,'day-event');card.append(node('h3',e.team),node('p',`${e.substation} · ${e.team_type}${e.ose ? ' · OSE '+e.ose : ''}`,'event-meta'));
     const badges=node('div',undefined,'event-badges');badges.append(node('span','Prioridade: '+priorityLabels[e.priority],'event-badge'),node('span',reviewLabels[e.review],'event-badge'));card.append(badges,node('p',e.service));

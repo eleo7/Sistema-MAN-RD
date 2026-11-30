@@ -77,3 +77,9 @@ O arquivo é lido inteiramente no navegador, em um Web Worker, sem upload ao Ver
 ### Visualizar e editar pelo calendário
 
 Os cartões do calendário mostram equipe, SE_AL/serviço, data prevista, OSE e conferência. As cores dos pontos representam a prioridade. Role dentro do dia para acessar todos os serviços; clique no cartão para abrir os detalhes e depois em **Editar serviço**. O status **✓ Ok** aparece apenas quando a coerência está marcada como conferida. Os demais serviços exibem **Pendente**, **Incoerente** ou **Improcedente**. A caixa de validação em cada cartão permite salvar a classificação diretamente. As cores originais claras e verdes do sistema são preservadas. Registros antigos continuam aceitos. A lista abaixo do calendário mantém as ações Visualizar, Editar e Excluir.
+
+### Consulta e filtros
+
+Combine busca por equipe/OSE/SE_AL/serviço com os filtros de equipe, SE_AL, prioridade e validação. A busca ignora diferenças de maiúsculas e acentos. Os filtros se aplicam ao mês selecionado, ao calendário, à lista do dia, aos indicadores e ao CSV. **Limpar filtros** restaura todos os resultados do mês. O seletor **Ir para mês** permite saltar diretamente para outra programação.
+
+A visualização **Lista** mostra os serviços do mês, com ordenação por data, prioridade ou equipe e páginas de 50 registros, mantendo Visualizar e Editar. A barra de progresso conta como conferidos os serviços com Ok, Incoerente ou Improcedente; não indica que todos estão Ok. **Exportar resultados CSV** inclui todos os resultados filtrados do mês, não apenas a página visível; esse relatório não substitui o backup JSON completo. Células com prefixos de fórmula são neutralizadas para abertura segura em planilhas.
