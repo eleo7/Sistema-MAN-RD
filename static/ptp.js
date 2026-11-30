@@ -160,25 +160,36 @@ function showSpreadsheet(result) {
   for(const e of result.errors.slice(0,100))preview.append(node('p',`Linha ${e.row}: ${e.message}`,'field-help'));
   if(report.conflicts.length>100 || result.errors.length>100)preview.append(node('p','A lista de problemas mostra os primeiros 100 casos de cada categoria. Corrija a planilha e analise novamente.','field-help'));
 }
+let cancelSpreadsheetRead=null;
+function parseSpreadsheetLocally(file,sheet) {
+  if(cancelSpreadsheetRead)cancelSpreadsheetRead();
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker('/static/ptp-spreadsheet-worker.js');
+    const finish=(error,result)=>{clearTimeout(timer);worker.terminate();cancelSpreadsheetRead=null;error?reject(error):resolve(result);};
+    const timer=setTimeout(()=>finish(new Error('A leitura demorou demais. Remova imagens e abas desnecessárias ou salve a aba desejada como CSV.')),120000);
+    cancelSpreadsheetRead=()=>finish(new Error('Leitura cancelada.'));
+    worker.onmessage=event=>event.data.failure?finish(new Error(event.data.failure)):finish(null,event.data);
+    worker.onerror=()=>finish(new Error('Não foi possível carregar o leitor de planilhas. Atualize a página e tente novamente.'));
+    worker.postMessage({file,sheet});
+  });
+}
 async function readSpreadsheet(sheet='') {
   const file=$('spreadsheet-file').files[0];if(!file){spreadsheetGeneration++;spreadsheetResult=null;$('spreadsheet-confirm').disabled=true;return;}
   const serial=++spreadsheetGeneration;spreadsheetResult=null;
   $('spreadsheet-confirm').disabled=true;$('spreadsheet-sheet').disabled=true;
   $('spreadsheet-message').textContent='Lendo e conferindo a planilha…';$('spreadsheet-preview').replaceChildren();
   try {
-    if(file.size>4*1024*1024)throw new Error('A planilha deve ter no máximo 4 MB.');
-    const data=new FormData();data.append('file',file);if(sheet)data.append('sheet',sheet);
-    const response=await fetch('/api/ptp/spreadsheet',{method:'POST',body:data});
-    const result=await response.json();if(serial!==spreadsheetGeneration)return;
-    if(!response.ok)throw new Error((result.errors||['Não foi possível ler a planilha.']).join('\n'));
+    if(file.size>25*1024*1024)throw new Error('A planilha deve ter no máximo 25 MB.');
+    const result=await parseSpreadsheetLocally(file,sheet);if(serial!==spreadsheetGeneration)return;
     const select=$('spreadsheet-sheet');select.replaceChildren();
     for(const name of result.sheets){const option=node('option',name);option.value=name;select.append(option);}
     select.value=result.sheet;select.disabled=false;
     spreadsheetResult=result;showSpreadsheet(result);
   }catch(error){if(serial===spreadsheetGeneration){$('spreadsheet-message').textContent=error.message;$('spreadsheet-confirm').disabled=true;}}
 }
-$('spreadsheet-open').onclick=()=>$('spreadsheet-dialog').showModal();
+$('spreadsheet-open').onclick=()=>{$('spreadsheet-dialog').showModal();if(!spreadsheetResult && $('spreadsheet-file').files[0])readSpreadsheet();};
 $('spreadsheet-close').onclick=()=>$('spreadsheet-dialog').close();
+$('spreadsheet-dialog').addEventListener('close',()=>{spreadsheetGeneration++;if(cancelSpreadsheetRead)cancelSpreadsheetRead();});
 $('spreadsheet-file').onchange=()=>readSpreadsheet();
 $('spreadsheet-sheet').onchange=event=>readSpreadsheet(event.target.value);
 $('spreadsheet-confirm').onclick=async()=>{
