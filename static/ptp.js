@@ -69,6 +69,7 @@ async function api(url, options={}) {
   });
 }
 let viewMode='calendar', agendaPage=1;
+const dayScrollPositions=new Map();
 const filterIds=['filter-search','filter-team','filter-substation','filter-priority','filter-review'];
 const searchKey=value=>teamKey(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function filteredEvents(){
@@ -130,7 +131,9 @@ function render(){
   renderAgenda();
   const [year,m]=month.split('-').map(Number);
   $('month-title').textContent=new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(new Date(year,m-1,1));
-  const grid=$('calendar');grid.replaceChildren();
+  const grid=$('calendar');
+  for(const stack of grid.querySelectorAll('.day-card-list[data-populated="true"]'))dayScrollPositions.set(stack.dataset.day,stack.scrollTop);
+  grid.replaceChildren();
   for(let i=0;i<new Date(year,m-1,1).getDay();i++)grid.append(node('div','','calendar-day empty'));
   for(let d=1;d<=new Date(year,m,0).getDate();d++){
     const day=`${month}-${String(d).padStart(2,'0')}`, items=visible.filter(e=>e.day===day);
@@ -139,7 +142,7 @@ function render(){
     dayButton.setAttribute('aria-label',`${d}/${m}/${year}, ${items.length} serviços`);dayButton.setAttribute('aria-pressed',String(day===selected));
     dayButton.append(node('span',String(d),'date-number'),node('span',`${items.length} serviços`,'day-count'));
     dayButton.onclick=()=>{selected=day;render();};cell.append(dayButton);
-    const stack=node('div',undefined,'day-card-list');stack.setAttribute('aria-label',`Serviços de ${d}/${m}/${year}`);
+    const stack=node('div',undefined,'day-card-list');stack.dataset.day=day;stack.dataset.populated=String(loaded);stack.setAttribute('aria-label',`Serviços de ${d}/${m}/${year}`);
     for(const e of items){
       const card=node('button',undefined,'calendar-service '+e.priority);card.type='button';
       card.setAttribute('aria-label',`Visualizar ${e.team}, OSE ${e.ose || 'não informada'}, prioridade ${priorityLabels[e.priority]}`);
@@ -162,7 +165,7 @@ function render(){
       entry.append(card,validation);stack.append(entry);
     }
     if(!items.length)stack.append(node('span','Sem serviços nos filtros','calendar-no-service'));
-    cell.append(stack);grid.append(cell);
+    cell.append(stack);grid.append(cell);stack.scrollTop=dayScrollPositions.get(day)||0;
   }
   $('total').textContent=loaded?visible.length:'—';$('pending').textContent=loaded?visible.filter(e=>e.review==='pendente').length:'—';$('urgent').textContent=loaded?visible.filter(e=>['alta','urgente'].includes(e.priority)).length:'—';
   $('day-title').textContent='Serviços de '+selected.split('-').reverse().join('/');
