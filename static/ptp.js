@@ -72,8 +72,9 @@ async function api(url, options={}) {
 }
 let viewMode='calendar', agendaPage=1;
 const dayScrollPositions=new Map();
-const filterIds=['filter-search','filter-team','filter-substation','filter-priority','filter-review','filter-execution'];
+const filterIds=['filter-search','filter-team','filter-se','filter-substation','filter-priority','filter-review','filter-execution'];
 const searchKey=value=>teamKey(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const seCode=value=>String(value || '').trim().slice(0,3).toUpperCase();
 function weekDates(){
   const first=new Date(selected+'T12:00:00Z');first.setUTCDate(first.getUTCDate()-((first.getUTCDay()+6)%7));
   return Array.from({length:7},(_,i)=>{const d=new Date(first);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);});
@@ -83,13 +84,14 @@ function filteredEvents(source=activeEvents()){
   const query=searchKey($('filter-search').value);
   return source.filter(e=>(!query || searchKey([e.team,e.ose,e.substation,e.service,e.team_type,e.notes].join(' ')).includes(query)) &&
     (!$('filter-team').value || e.team===$('filter-team').value) &&
+    (!$('filter-se').value || seCode(e.substation)===$('filter-se').value) &&
     (!$('filter-substation').value || e.substation===$('filter-substation').value) &&
     (!$('filter-priority').value || e.priority===$('filter-priority').value) &&
     (!$('filter-review').value || e.review===$('filter-review').value) && (!$('filter-execution').value || e.execution===$('filter-execution').value));
 }
 function refreshFilterOptions(){
-  for(const [id,field,label] of [['filter-team','team','Todas as equipes'],['filter-substation','substation','Todas as localidades']]){
-    const select=$(id), chosen=select.value, values=[...new Set(activeEvents().map(e=>e[field]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  for(const [id,field,label] of [['filter-team','team','Todas as equipes'],['filter-se','substation','Todas as SEs'],['filter-substation','substation','Todas as localidades']]){
+    const select=$(id), chosen=select.value, values=[...new Set(activeEvents().map(e=>id==='filter-se'?seCode(e[field]):e[field]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     if(chosen && !values.includes(chosen))values.push(chosen);
     select.replaceChildren();const all=node('option',label);all.value='';select.append(all);
     for(const value of values){const option=node('option',value);option.value=value;select.append(option);}select.value=chosen;
