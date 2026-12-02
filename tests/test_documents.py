@@ -256,3 +256,29 @@ def test_signature_at_page_bottom(client, count):
         assert frame is not None
         assert frame.get(qn('w:yAlign')) == 'bottom'
         assert frame.get(qn('w:vAnchor')) == 'margin'
+
+
+def test_multiple_photos_per_point(client):
+    data = payload(2, 'zip')
+    data['photo_p0'] = [(picture('red'), 'primeira.png'), (picture('yellow'), 'segunda.png')]
+    response = client.post('/generate', data=data)
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.data)) as archive:
+        word = Document(BytesIO(archive.read('oficio-amma.docx')))
+        pdf = PdfReader(BytesIO(archive.read('oficio-amma.pdf')))
+    assert len(word.inline_shapes) == 3
+    text = '\n'.join(page.extract_text() for page in pdf.pages)
+    for caption in ['Evidência fotográfica — Ponto 1 — Foto 1', 'Evidência fotográfica — Ponto 1 — Foto 2', 'Evidência fotográfica — Ponto 2']:
+        assert caption in text
+        assert caption in [p.text for p in word.paragraphs]
+    assert sum(len(page.images) - 1 for page in pdf.pages) == 3
+    for page in pdf.pages:
+        assert WEBSITE in page.extract_text()
+
+
+def test_invalid_second_photo(client):
+    data = payload()
+    data['photo_p0'] = [(picture(), 'valida.png'), (BytesIO(b'invalid'), 'invalida.png')]
+    response = client.post('/generate', data=data)
+    assert response.status_code == 422
+    assert any('Ponto 1: foto 2:' in error for error in response.json['errors'])

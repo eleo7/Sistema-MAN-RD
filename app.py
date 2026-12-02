@@ -90,16 +90,16 @@ def read_data():
             errors.append(f'Ponto {index}: identificador inválido.')
             continue
         location = field(f'location_{pid}', f'Ponto {index}: localização', required=True, limit=2000)
-        upload = request.files.get(f'photo_{pid}')
-        photo = None
-        if not upload or not upload.filename:
+        uploads = [upload for upload in request.files.getlist(f'photo_{pid}') if upload.filename]
+        photos = []
+        if not uploads:
             errors.append(f'Ponto {index}: anexe a foto da evidência.')
-        else:
+        for photo_index, upload in enumerate(uploads, 1):
             try:
-                photo = clean_image(upload.stream)
+                photos.append(clean_image(upload.stream))
             except ValueError as exc:
-                errors.append(f'Ponto {index}: {exc}')
-        data['points'].append({'location': location, 'photo': photo})
+                errors.append(f'Ponto {index}: foto {photo_index}: {exc}')
+        data['points'].append({'location': location, 'photos': photos})
     upload = request.files.get('logo')
     local_logo = ROOT / 'assets' / 'logo.png'
     data['logo'] = None

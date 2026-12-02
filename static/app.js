@@ -29,20 +29,47 @@ function addPoint() {
   photo.name = `photo_${id}`;
   photo.id = photo.name;
   card.querySelector('.photo-label').htmlFor = photo.id;
-  let previewUrl;
+  let selectedPhotos = [];
+  let previewUrls = [];
+  function refreshPhotos() {
+    previewUrls.forEach(url => URL.revokeObjectURL(url));
+    previewUrls = [];
+    const transfer = new DataTransfer();
+    selectedPhotos.forEach(file => transfer.items.add(file));
+    photo.files = transfer.files;
+    const gallery = card.querySelector('.photo-gallery');
+    gallery.replaceChildren();
+    selectedPhotos.forEach((file, index) => {
+      const item = document.createElement('div');
+      const preview = document.createElement('img');
+      const url = URL.createObjectURL(file);
+      previewUrls.push(url);
+      preview.src = url;
+      preview.alt = `Foto ${index + 1}: ${file.name}`;
+      preview.className = 'photo-preview';
+      const name = document.createElement('span');
+      name.textContent = `${index + 1}. ${file.name}`;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = `Remover foto ${index + 1}`;
+      remove.addEventListener('click', () => {
+        selectedPhotos.splice(index, 1);
+        refreshPhotos();
+        photo.focus();
+      });
+      item.append(preview, name, remove);
+      gallery.append(item);
+    });
+  }
   photo.addEventListener('change', () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    const preview = card.querySelector('img');
-    preview.hidden = !photo.files.length;
-    if (photo.files.length) {
-      previewUrl = URL.createObjectURL(photo.files[0]);
-      preview.src = previewUrl;
-      preview.onerror = () => { preview.hidden = true; };
+    for (const file of photo.files) {
+      if (!selectedPhotos.some(existing => existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified)) selectedPhotos.push(file);
     }
+    refreshPhotos();
   });
   card.querySelector('.remove-point').addEventListener('click', () => {
     if (points.children.length === 1) return;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrls.forEach(url => URL.revokeObjectURL(url));
     card.remove();
     renumber();
     addButton.focus();

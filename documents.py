@@ -109,9 +109,11 @@ def generate_pdf(data):
     for i, point in enumerate(data['points'], 1):
         label, legend = labels(i, len(data['points']))
         story.append(Paragraph(markup([(label + ' ', True), (point['location'], False)]), styles['left']))
-        w, h = image_size(point['photo'], PHOTO_WIDTH_CM * POINTS_PER_CM, PHOTO_HEIGHT_CM * POINTS_PER_CM)
-        photo = PDFImage(BytesIO(point['photo']), width=w, height=h)
-        story.append(KeepTogether([photo, Spacer(1, 3), Paragraph(escape(legend), caption)]))
+        for photo_index, photo_data in enumerate(point['photos'], 1):
+            photo_legend = legend if len(point['photos']) == 1 else f'{legend} — Foto {photo_index}'
+            w, h = image_size(photo_data, PHOTO_WIDTH_CM * POINTS_PER_CM, PHOTO_HEIGHT_CM * POINTS_PER_CM)
+            photo = PDFImage(BytesIO(photo_data), width=w, height=h)
+            story.append(KeepTogether([photo, Spacer(1, 3), Paragraph(escape(photo_legend), caption)]))
     signature_style = ParagraphStyle('signature', parent=styles['center'], fontSize=10, leading=15, spaceAfter=0)
     signature = [Paragraph('Atenciosamente,', styles['left']), Spacer(1, SIGNATURE_GAP_CM * POINTS_PER_CM), HRFlowable(width='85%', thickness=0.6, color='#555555', spaceAfter=4)]
     signature.extend(Paragraph(markup([(line, True)]), signature_style) for line in signature_lines(data))
@@ -173,17 +175,19 @@ def generate_docx(data):
         p.add_run(label + ' ').bold = True
         p.add_run(point['location'])
         p.paragraph_format.keep_with_next = True
-        p = doc.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_after = Pt(0)
-        p.paragraph_format.line_spacing = 1
-        p.paragraph_format.keep_with_next = True
-        w, h = image_size(point['photo'], PHOTO_WIDTH_CM, PHOTO_HEIGHT_CM)
-        p.add_run().add_picture(BytesIO(point['photo']), width=Cm(w), height=Cm(h))
-        p = doc.add_paragraph(legend)
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.line_spacing = 1.5
-        p.runs[0].font.size = Pt(9)
+        for photo_index, photo_data in enumerate(point['photos'], 1):
+            photo_legend = legend if len(point['photos']) == 1 else f'{legend} — Foto {photo_index}'
+            p = doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.line_spacing = 1
+            p.paragraph_format.keep_with_next = True
+            w, h = image_size(photo_data, PHOTO_WIDTH_CM, PHOTO_HEIGHT_CM)
+            p.add_run().add_picture(BytesIO(photo_data), width=Cm(w), height=Cm(h))
+            p = doc.add_paragraph(photo_legend)
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.line_spacing = 1.5
+            p.runs[0].font.size = Pt(9)
     p = doc.add_paragraph('Atenciosamente,')
     signature_paragraphs = [p]
     p.paragraph_format.keep_with_next = True
