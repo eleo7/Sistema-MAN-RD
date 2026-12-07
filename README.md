@@ -104,3 +104,9 @@ O mural usa a API REST do Supabase; o cronograma continua local ao navegador.
 5. Abra o site em outro navegador e clique em **Atualizar mural** para verificar. Sem configuração ou em caso de falha, a tela informa a indisponibilidade; cópias locais não são apresentadas como compartilhadas.
 
 A chave de edição não é persistida no navegador. Prints são reduzidos para até 1600 px e guardados no banco; são carregados individualmente para evitar respostas grandes na Vercel. Cada publicação admite até 1,8 MB de imagem codificada. O mural mostra até 1000 publicações recentes.
+
+### Print do relatório em destaque na Home
+
+O painel **Plano de Manutenção · Card de Metas** substitui o resumo local do cronograma. Em **Substituir print do relatório**, informe a mesma chave de edição do mural, selecione uma imagem e clique em **Publicar novo print**. O print é exibido inteiro e pode ser aberto ampliado; a data de publicação aparece no fuso de São Paulo. Não há extração automática dos números da imagem.
+
+Usa a tabela `home_posts` já existente, sem nova migração SQL. Cada atualização insere uma revisão identificada internamente; a Home exibe somente a mais recente e essas revisões não aparecem no mural comum. Falhas no envio preservam o relatório anterior. Os demais usuários veem a atualização ao abrir/recarregar a Home ou clicar em **Atualizar visualização**.

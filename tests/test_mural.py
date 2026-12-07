@@ -69,3 +69,40 @@ def test_image_validated_and_served(client):
         response = client.get('/api/mural/' + post['id'] + '/image')
         assert response.mimetype == 'image/jpeg'
         assert response.data == buffer.getvalue()
+
+
+def test_report_replacement_is_separate_and_requires_image(client):
+    headers = {'X-Mural-Token': 'test-edit-token'}
+    buffer = BytesIO()
+    Image.new('RGB', (20, 20)).save(buffer, 'JPEG')
+    image = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
+    stored = []
+    def database(method, query='', body=None):
+        if method == 'POST':
+            stored.append(body)
+        elif 'link=eq.' in query:
+            return stored[-1:]
+        else:
+            assert 'link=neq.' + mural.REPORT_LINK in query
+            return []
+    with patch.object(mural, 'database', side_effect=database):
+        assert client.post('/api/mural/report', json={'title': 'Teste'}).status_code == 401
+        assert client.post('/api/mural/report', json={'title': 'Teste'}, headers=headers).status_code == 422
+        for title in ['Anterior', 'Atualizado']:
+            response = client.post('/api/mural/report', json={'title': title, 'image': image}, headers=headers)
+            assert response.status_code == 201
+        assert app.test_client().get('/api/mural/report').json['report']['title'] == 'Atualizado'
+        assert len(stored) == 2
+        assert stored[0]['id'] != stored[1]['id']
+        assert client.get('/api/mural').json['posts'] == []
+
+
+def test_failed_report_upload_returns_error(client):
+    buffer = BytesIO()
+    Image.new('RGB', (20, 20)).save(buffer, 'JPEG')
+    image = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
+    with patch.object(mural, 'database', side_effect=RuntimeError('Conexão indisponível')) as db:
+        response = client.post('/api/mural/report', json={'title': 'Novo', 'image': image}, headers={'X-Mural-Token': 'test-edit-token'})
+        assert response.status_code == 503
+        assert db.call_count == 1
+        assert db.call_args.args[0] == 'POST'

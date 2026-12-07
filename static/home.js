@@ -2,18 +2,40 @@ const $=id=>document.getElementById(id), key='man-rd-home-v1';
 let posts=[], localPosts=[], sharedReady=false;
 function element(tag,text){const el=document.createElement(tag);if(text)el.textContent=text;return el;}
 function safeLink(value){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)?url.href:null;}catch{return null;}}
-function renderReport(){
- const month=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).formatToParts(new Date());
- const prefix=month.find(p=>p.type==='year').value+'-'+month.find(p=>p.type==='month').value;
- $('report-period').textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'}).format(new Date());
+async function loadReport(){
+ $('refresh-report').disabled=true;
  try{
- const data=JSON.parse(localStorage.getItem('man-rd-ptp-v1')||'[]');if(!Array.isArray(data))throw Error();
- const rows=data.filter(e=>e && typeof e.day==='string' && e.day.startsWith(prefix));
- $('home-metrics').replaceChildren();
- for(const [label,count] of [['Serviços no mês',rows.length],['Equipes',new Set(rows.map(e=>e.team)).size],['Concluídos',rows.filter(e=>e.execution==='concluido').length],['Validação pendente',rows.filter(e=>e.review==='pendente').length]]){const card=element('div');card.append(element('strong',String(count)),element('span',label));$('home-metrics').append(card);}
- $('report-message').textContent=rows.length?'':'Nenhum serviço cadastrado neste mês. Importe uma planilha ou adicione serviços no cronograma.';
- }catch{$('report-message').textContent='Não foi possível ler o cronograma salvo neste navegador.';}
+  const {report}=await muralRequest('/report');
+  if(report){
+   const url=`/api/mural/${encodeURIComponent(report.id)}/image`;
+   $('report-heading').textContent=report.title;
+   $('report-description').textContent=report.text || 'Acompanhe os resultados no último relatório publicado.';
+   $('report-updated').textContent='Publicado em '+new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(report.created_at));
+   $('report-image').onload=()=>{$('report-image').hidden=false;$('report-status').textContent='Clique no print para abrir a imagem ampliada.';};
+   $('report-image').onerror=()=>{$('report-image').hidden=true;$('report-status').textContent='Não foi possível carregar o print. Tente atualizar a visualização.';};
+   $('report-full').href=url;$('report-full').hidden=false;$('report-image').src=url;
+  }else{$('report-image').hidden=true;$('report-full').hidden=true;$('report-updated').textContent='';$('report-status').textContent='Nenhum relatório publicado. Use “Substituir print do relatório” para adicionar o primeiro.';}
+ }catch(error){$('report-status').textContent=error.message+' A visualização não foi atualizada.';}
+ finally{$('refresh-report').disabled=false;}
 }
+let reportPreviewUrl;
+$('report-file').onchange=()=>{
+ if(reportPreviewUrl)URL.revokeObjectURL(reportPreviewUrl);
+ const file=$('report-file').files[0];$('report-preview').hidden=!file;
+ if(file){reportPreviewUrl=URL.createObjectURL(file);$('report-preview').src=reportPreviewUrl;}
+};
+$('report-form').onsubmit=async event=>{
+ event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
+ try{
+  const image=await imageData($('report-file').files[0]);if(!image)throw Error('Selecione o print do relatório.');
+  await muralRequest('/report',{method:'POST',body:JSON.stringify({title:$('report-title').value.trim(),text:$('report-text').value.trim(),image}),headers:{'X-Mural-Token':$('report-token').value}});
+  $('report-feedback').textContent='Relatório publicado para todos os usuários.';
+  $('report-file').value='';$('report-preview').hidden=true;if(reportPreviewUrl)URL.revokeObjectURL(reportPreviewUrl);
+  await loadReport();
+ }catch(error){$('report-feedback').textContent=error.message;}
+ finally{button.disabled=false;}
+};
+$('refresh-report').onclick=loadReport;
 function renderFeed(){
  const feed=$('home-feed');feed.replaceChildren();
  if(!posts.length)feed.append(element('p',sharedReady?'Nenhum conteúdo publicado no mural.':'O mural compartilhado está indisponível.'));
@@ -36,7 +58,7 @@ $('content-form').onsubmit=async event=>{
 };
 
 async function muralRequest(path='',options={}){
- const response=await fetch('/api/mural'+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json','X-Mural-Token':$('mural-token').value}});
+ const response=await fetch('/api/mural'+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json','X-Mural-Token':$('mural-token').value,...options.headers}});
  if(response.status===204)return;
  const result=await response.json().catch(()=>({error:'Não foi possível acessar o mural.'}));
  if(!response.ok)throw Error(result.error || 'Não foi possível acessar o mural.');
@@ -58,4 +80,4 @@ $('publish-local').onclick=async()=>{
  finally{$('publish-local').disabled=false;}
 };
 $('refresh-mural').onclick=loadMural;
-renderReport();loadMural();window.addEventListener('storage',()=>renderReport());
+loadReport();loadMural();

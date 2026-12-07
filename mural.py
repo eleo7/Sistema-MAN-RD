@@ -8,12 +8,13 @@ from io import BytesIO
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
-from uuid import uuid5, NAMESPACE_URL
+from uuid import uuid4, uuid5, NAMESPACE_URL
 
 from flask import Blueprint, jsonify, request, Response
 from PIL import Image
 
 mural = Blueprint('mural', __name__)
+REPORT_LINK = 'urn:man-rd:maintenance-report'
 
 
 def database(method, query='', body=None):
@@ -83,7 +84,7 @@ def validate(data):
 def posts():
     try:
         if request.method == 'GET':
-            rows = database('GET', '?select=id,title,text,link,created_at,has_image&order=created_at.desc,id.desc&limit=1000')
+            rows = database('GET', '?link=neq.' + REPORT_LINK + '&select=id,title,text,link,created_at,has_image&order=created_at.desc,id.desc&limit=1000')
             return jsonify(posts=rows)
         if not authorized():
             return jsonify(error='Informe a chave de edição do mural configurada pelo administrador.'), 401
@@ -118,3 +119,27 @@ def post_image(post_id):
         return Response(base64.b64decode(rows[0]['image'].split(',', 1)[1]), mimetype='image/jpeg')
     except (RuntimeError, ValueError, KeyError, IndexError):
         return '', 503
+
+
+@mural.route('/api/mural/report', methods=['GET', 'POST'])
+def maintenance_report():
+    try:
+        if request.method == 'GET':
+            rows = database('GET', '?link=eq.' + REPORT_LINK + '&select=id,title,text,created_at&order=created_at.desc,id.desc&limit=1')
+            return jsonify(report=rows[0] if rows else None)
+        if not authorized():
+            return jsonify(error='Informe a chave de edição do mural para atualizar o relatório.'), 401
+        if request.content_length and request.content_length > 2000000:
+            return jsonify(error='Print muito grande. Reduza o tamanho da imagem.'), 413
+        post = validate(request.get_json(silent=True))
+        if not post['image']:
+            return jsonify(error='Selecione o print do relatório.'), 422
+        post['id'] = str(uuid4())
+        post['link'] = REPORT_LINK
+        # Insert a revision atomically: failures never remove the previous report.
+        database('POST', '', post)
+        return jsonify(id=post['id']), 201
+    except ValueError as error:
+        return jsonify(error=str(error)), 422
+    except RuntimeError as error:
+        return jsonify(error=str(error)), 503
