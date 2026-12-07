@@ -118,6 +118,11 @@ def read_data():
 
 
 @app.get('/')
+def home():
+    return render_template('home.html')
+
+
+@app.get('/oficio-amma')
 def index():
     return render_template('index.html', today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
 

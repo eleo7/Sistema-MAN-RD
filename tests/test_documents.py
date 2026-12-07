@@ -33,7 +33,7 @@ def client():
 
 
 def test_home(client):
-    response = client.get('/')
+    response = client.get('/oficio-amma')
     assert response.status_code == 200
     assert 'Manutenção RD - GYN' in response.text
     assert 'Leonardo de Souza Neres' in response.text
@@ -163,7 +163,7 @@ def test_project_logo_is_automatic(client, monkeypatch, tmp_path):
     monkeypatch.setattr(app_module, 'ROOT', tmp_path)
     (tmp_path / 'assets').mkdir()
     (tmp_path / 'assets' / 'logo.png').write_bytes(picture('blue').getvalue())
-    page = client.get('/').text
+    page = client.get('/oficio-amma').text
     assert 'Logo oficial configurado.' in page
     assert 'name="logo"' not in page
     data = payload(output='zip')
