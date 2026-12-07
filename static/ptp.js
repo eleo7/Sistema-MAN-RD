@@ -75,6 +75,14 @@ const dayScrollPositions=new Map();
 const filterIds=['filter-search','filter-team','filter-se','filter-substation','filter-priority','filter-review','filter-execution'];
 const searchKey=value=>teamKey(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const seCode=value=>String(value || '').trim().slice(0,3).toUpperCase();
+function serviceCategory(service){
+  const description=searchKey(service || '');
+  const poda=/\bpoda\b/.test(description), degradacao=/\bdegradacao\b/.test(description);
+  if(poda && degradacao)return {key:'misto',label:'PODA + DEGRADAÇÃO'};
+  if(poda)return {key:'poda',label:'PODA'};
+  if(degradacao)return {key:'degradacao',label:'DEGRADAÇÃO'};
+  return {key:'outros',label:'OUTROS SERVIÇOS'};
+}
 function weekDates(){
   const first=new Date(selected+'T12:00:00Z');first.setUTCDate(first.getUTCDate()-((first.getUTCDay()+6)%7));
   return Array.from({length:7},(_,i)=>{const d=new Date(first);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);});
@@ -175,17 +183,19 @@ function render(){
     dayButton.onclick=()=>{selected=day;render();};cell.append(dayButton);
     const stack=node('div',undefined,'day-card-list');stack.dataset.day=day;stack.dataset.populated=String(loaded);stack.setAttribute('aria-label',`Serviços de ${d}/${m}/${year}`);
     for(const e of items){
+      const category=serviceCategory(e.service);
       const card=node('button',undefined,'calendar-service '+e.priority);card.type='button';
       card.setAttribute('aria-label',`Visualizar ${e.team}, OSE ${e.ose || 'não informada'}, prioridade ${priorityLabels[e.priority]}`);
       const title=node('span',undefined,'calendar-service-title');
-      title.append(node('span','','priority-dot'),node('strong',e.team));
+      const priorityDot=node('span','','priority-dot');priorityDot.title='Prioridade: '+priorityLabels[e.priority];
+      title.append(priorityDot,node('strong',e.team));
       const summary=node('span',`${e.substation} · ${e.service}`,'calendar-service-summary');summary.title=`${e.substation} · ${e.service}`;
-      card.append(title,summary,node('span','Início previsto: '+e.day.split('-').reverse().join('/'),'calendar-service-date'));
+      card.append(title,node('span',category.label,'service-category'),summary,node('span','Início previsto: '+e.day.split('-').reverse().join('/'),'calendar-service-date'));
       card.append(node('span',executionLabels[e.execution],'execution-badge '+e.execution));
       if(e.ose)card.append(node('span','OSE '+e.ose,'calendar-service-ose'));
       card.append(node('span',e.review==='coerente'?'✓ Ok':e.review==='revisar'?'! Incoerente':e.review==='improcedente'?'× Improcedente':'◷ Pendente','calendar-service-status '+e.review));
       card.onclick=()=>openDetails(e.id);
-      const entry=node('div',undefined,'service-entry '+e.priority), validation=node('select',undefined,'card-validation');
+      const entry=node('div',undefined,'service-entry '+e.priority+' service-kind-'+category.key), validation=node('select',undefined,'card-validation');
       validation.setAttribute('aria-label',`Validação de ${e.team}, OSE ${e.ose || 'não informada'}`);
       for(const [value,label] of Object.entries(reviewLabels)){const option=node('option',label);option.value=value;validation.append(option);}
       validation.value=e.review;
