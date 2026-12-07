@@ -84,7 +84,7 @@ def validate(data):
 def posts():
     try:
         if request.method == 'GET':
-            rows = database('GET', '?link=neq.' + REPORT_LINK + '&select=id,title,text,link,created_at,has_image&order=created_at.desc,id.desc&limit=1000')
+            rows = database('GET', '?link=neq.' + REPORT_LINK + '&link=neq.urn:man-rd:maintenance-dashboard&select=id,title,text,link,created_at,has_image&order=created_at.desc,id.desc&limit=1000')
             return jsonify(posts=rows)
         if not authorized():
             return jsonify(error='Informe a chave de edição do mural configurada pelo administrador.'), 401

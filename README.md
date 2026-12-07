@@ -110,3 +110,9 @@ A chave de edição não é persistida no navegador. Prints são reduzidos para 
 O painel **Plano de Manutenção · Card de Metas** substitui o resumo local do cronograma. Em **Substituir print do relatório**, informe a mesma chave de edição do mural, selecione uma imagem e clique em **Publicar novo print**. O print é exibido inteiro e pode ser aberto ampliado; a data de publicação aparece no fuso de São Paulo. Não há extração automática dos números da imagem.
 
 Usa a tabela `home_posts` já existente, sem nova migração SQL. Cada atualização insere uma revisão identificada internamente; a Home exibe somente a mais recente e essas revisões não aparecem no mural comum. Falhas no envio preservam o relatório anterior. Os demais usuários veem a atualização ao abrir/recarregar a Home ou clicar em **Atualizar visualização**.
+
+### Dashboard de indicadores (substitui o print em destaque)
+
+A Home apresenta números e gráficos HTML, filtros por regional, ordenação e exportação CSV. Os valores iniciais foram transcritos do print de referência do Plano de Manutenção 2026 e são identificados como tal até serem publicados. As metas são 95%, 88% e 70%. A eficácia PMRD e o consolidado EQTL GO são informados, sem inferir fórmulas ou médias. Valores iguais ou superiores à meta ficam verdes; os demais, em coral. A classificação “Desafio” não foi inferida, pois seus limiares não foram fornecidos.
+
+Em **Editar e publicar indicadores**, revise os números, informe a referência e a chave de edição do mural e publique. Usa a tabela Supabase existente, sem novo SQL. O quadro estruturado tem revisões próprias e não aparece como uma postagem no mural. Os prints anteriores permanecem armazenados. Futuras imagens não são convertidas automaticamente: atualize os números na tabela editável. Publicações são visíveis em outros navegadores ao abrir a Home ou clicar em **Atualizar dados**.
