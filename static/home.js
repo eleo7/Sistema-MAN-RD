@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id), key='man-rd-home-v1';
-let posts=[];
+let posts=[], localPosts=[], sharedReady=false;
 function element(tag,text){const el=document.createElement(tag);if(text)el.textContent=text;return el;}
 function safeLink(value){try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)?url.href:null;}catch{return null;}}
 function renderReport(){
@@ -16,12 +16,13 @@ function renderReport(){
 }
 function renderFeed(){
  const feed=$('home-feed');feed.replaceChildren();
- if(!posts.length)feed.append(element('p','Seu mural está vazio. Adicione orientações, links ou prints acima.'));
+ if(!posts.length)feed.append(element('p',sharedReady?'Nenhum conteúdo publicado no mural.':'O mural compartilhado está indisponível.'));
  posts.forEach((post,index)=>{
  const card=element('article');card.className='card home-section';card.append(element('h2',post.title),element('p',post.text));
  if(safeLink(post.link)){const a=element('a','Abrir link ↗');a.href=safeLink(post.link);a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
- if(typeof post.image==='string' && post.image.startsWith('data:image/jpeg;base64,')){const img=element('img');img.src=post.image;img.alt=post.title;img.loading='lazy';card.append(img);}
- const remove=element('button','Remover conteúdo');remove.className='ptp-button';remove.onclick=()=>{if(!confirm('Remover este conteúdo do mural?'))return;const next=posts.filter((_,i)=>i!==index);try{localStorage.setItem(key,JSON.stringify(next));posts=next;renderFeed();}catch{$('home-feedback').textContent='Não foi possível salvar a alteração.';}};card.append(remove);feed.append(card);
+ if(post.has_image || post.image){const img=element('img');img.src=post.id?`/api/mural/${encodeURIComponent(post.id)}/image`:post.image;img.alt=post.title;img.loading='lazy';card.append(img);}
+ if(post.id){const remove=element('button','Remover conteúdo');remove.className='ptp-button';remove.onclick=async()=>{if(!confirm('Remover este conteúdo para todos os usuários?'))return;remove.disabled=true;try{await muralRequest('/'+post.id,{method:'DELETE'});await loadMural();}catch(error){$('home-feedback').textContent=error.message;}finally{remove.disabled=false;}};card.append(remove);}
+ feed.append(card);
  });
 }
 async function imageData(file){
@@ -31,7 +32,30 @@ async function imageData(file){
 }
 $('content-form').onsubmit=async event=>{
  event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
- try{const title=$('content-title').value.trim(),link=$('content-link').value.trim();if(!title)throw Error('Informe o título.');if(link&&!safeLink(link))throw Error('Use um link HTTP ou HTTPS.');const post={title,text:$('content-text').value.trim(),link,image:await imageData($('content-image').files[0])};const next=[post,...posts];localStorage.setItem(key,JSON.stringify(next));posts=next;renderFeed();event.target.reset();$('home-feedback').textContent='Conteúdo adicionado ao mural.';}catch(error){$('home-feedback').textContent=error.name==='QuotaExceededError'?'Espaço insuficiente. Remova prints antigos e tente novamente.':error.message;}finally{button.disabled=false;}
+ try{const title=$('content-title').value.trim(),link=$('content-link').value.trim();if(!title)throw Error('Informe o título.');if(link&&!safeLink(link))throw Error('Use um link HTTP ou HTTPS.');const post={title,text:$('content-text').value.trim(),link,image:await imageData($('content-image').files[0])};await muralRequest('',{method:'POST',body:JSON.stringify(post)});event.target.reset();$('home-feedback').textContent='Conteúdo publicado no mural compartilhado.';await loadMural();}catch(error){$('home-feedback').textContent=error.name==='QuotaExceededError'?'Espaço insuficiente. Remova prints antigos e tente novamente.':error.message;}finally{button.disabled=false;}
 };
-try{const stored=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(stored))throw Error();posts=stored.filter(p=>p&&typeof p.title==='string');}catch{$('home-feedback').textContent='Não foi possível ler o mural salvo.';}
-renderReport();renderFeed();window.addEventListener('storage',()=>renderReport());
+
+async function muralRequest(path='',options={}){
+ const response=await fetch('/api/mural'+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json','X-Mural-Token':$('mural-token').value}});
+ if(response.status===204)return;
+ const result=await response.json().catch(()=>({error:'Não foi possível acessar o mural.'}));
+ if(!response.ok)throw Error(result.error || 'Não foi possível acessar o mural.');
+ return result;
+}
+async function loadMural(){
+ $('refresh-mural').disabled=true;
+ try{const result=await muralRequest();posts=result.posts;sharedReady=true;$('mural-status').textContent='Mural compartilhado atualizado.';}
+ catch(error){sharedReady=false;posts=localPosts;$('mural-status').textContent=error.message+(localPosts.length?' Os conteúdos abaixo são cópias locais, ainda não compartilhadas.':'');}
+ finally{renderFeed();$('refresh-mural').disabled=false;}
+}
+try{const stored=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(stored))throw Error();localPosts=stored.filter(p=>p&&typeof p.title==='string');}catch{$('home-feedback').textContent='Não foi possível ler os conteúdos antigos deste navegador.';}
+$('publish-local').hidden=!localPosts.length;
+$('publish-local').onclick=async()=>{
+ if(!confirm('Publicar os conteúdos antigos deste navegador para todos que acessam o site?'))return;
+ $('publish-local').disabled=true;let count=0;
+ try{for(const post of localPosts){await muralRequest('',{method:'POST',body:JSON.stringify({title:post.title,text:post.text||'',link:post.link||'',image:post.image||''})});count++;}$('home-feedback').textContent=`${count} conteúdo(s) publicado(s). As cópias locais foram preservadas.`;await loadMural();}
+ catch(error){$('home-feedback').textContent=`${count} conteúdo(s) publicado(s). ${error.message} Você pode tentar novamente sem duplicar os já publicados.`;}
+ finally{$('publish-local').disabled=false;}
+};
+$('refresh-mural').onclick=loadMural;
+renderReport();loadMural();window.addEventListener('storage',()=>renderReport());

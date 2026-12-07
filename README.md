@@ -89,3 +89,18 @@ A visualização **Lista** mostra os serviços do mês, com ordenação por data
 Selecione **Semana por equipe** para consultar a matriz de segunda a domingo. As setas avançam ou retrocedem uma semana e o campo de data escolhe a semana desejada. Serviços dos dois meses aparecem quando a semana cruza a virada do mês. Os filtros, indicadores e o CSV passam a considerar essa semana. As equipes cadastradas no mês/período aparecem nas linhas; células sem serviços indicam apenas ausência de programação nos filtros, não disponibilidade confirmada.
 
 A **Situação da execução** pode ser Programado, Em execução, Concluído ou Cancelado. Ela é independente da validação de coerência. Edite-a pelo formulário do serviço; o valor aparece no calendário, na matriz semanal, na lista, nos detalhes e no CSV. Registros antigos, backups antigos e novos serviços importados sem esse campo recebem Programado automaticamente, sem apagar outros dados. Cancelar mantém a OSE e o registro no cronograma; use o filtro Execução para incluí-los ou excluí-los da consulta.
+
+## Mural compartilhado da Home (Supabase)
+
+O mural usa a API REST do Supabase; o cronograma continua local ao navegador.
+
+1. No SQL Editor do Supabase existente, execute [`supabase/mural.sql`](supabase/mural.sql).
+2. Em Vercel → Settings → Environment Variables, configure para Production:
+   - `SUPABASE_URL`: URL HTTPS do projeto Supabase.
+   - `SUPABASE_SERVICE_ROLE_KEY`: chave `service_role` do projeto (somente servidor; nunca colocar no HTML ou enviar no chat).
+   - `MURAL_ADMIN_TOKEN`: uma senha longa e aleatória escolhida para editar o mural; diferente da chave Supabase. Compartilhe apenas com os responsáveis por publicar/remover.
+3. Faça um novo deploy na Vercel. A leitura do mural é pública para visitantes do site, e a API exige a chave de edição para publicar/remover. RLS impede acesso direto com as chaves públicas do Supabase.
+4. No navegador onde os conteúdos antigos foram adicionados, abra Home → Gerenciar mural, informe a chave de edição e clique em **Publicar conteúdos antigos deste navegador**. Essa ação é explícita, preserva as cópias locais e pode ser repetida sem duplicar conteúdos idênticos.
+5. Abra o site em outro navegador e clique em **Atualizar mural** para verificar. Sem configuração ou em caso de falha, a tela informa a indisponibilidade; cópias locais não são apresentadas como compartilhadas.
+
+A chave de edição não é persistida no navegador. Prints são reduzidos para até 1600 px e guardados no banco; são carregados individualmente para evitar respostas grandes na Vercel. Cada publicação admite até 1,8 MB de imagem codificada. O mural mostra até 1000 publicações recentes.
