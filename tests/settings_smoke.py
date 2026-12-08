@@ -21,6 +21,7 @@ with sync_playwright() as p:
     page.click('#settings-open');page.fill('#settings-token','wrong');page.get_by_role('button',name='Aplicar em todos os menus').click();page.locator('#settings-access-status').filter(has_text='Chave inválida').wait_for();assert page.evaluate('AppSettings.token()')==''
     page.fill('#settings-token','editor');page.get_by_role('button',name='Aplicar em todos os menus').click();page.locator('#settings-access-status').filter(has_text='Chave aplicada').wait_for()
     assert page.locator('#settings-token').input_value()==''
+    page.fill('#settings-actor','Leonardo');page.click('#settings-save-actor');assert page.evaluate('AppSettings.actor()')=='Leonardo'
     page.select_option('#settings-theme','dark');assert page.locator('html').get_attribute('data-theme')=='dark'
     page.click('#settings-close');page.locator('#mural summary').click();page.fill('#content-title','Teste');page.get_by_role('button',name='Adicionar ao mural',exact=True).click();page.locator('#home-feedback').filter(has_text='publicado').wait_for()
     page.locator('#relatorios summary').click();page.get_by_role('button',name='Publicar indicadores',exact=True).click();page.locator('#dashboard-feedback').filter(has_text='publicados').wait_for()

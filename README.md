@@ -62,7 +62,7 @@ O cronograma agora lê e grava serviços no mesmo Supabase do mural. A consulta 
 
 No navegador onde estavam os registros, abra **Configurações → Chave de edição**, aplique a chave e, em **Sincronização do cronograma**, clique em **Publicar serviços deste navegador**. Nenhum dado local é removido. Serviços idênticos são ignorados; OSEs ou identificadores divergentes ficam para revisão e não são sobrescritos. OSE é única; sem OSE, a chave é equipe normalizada + data. A importação usa lotes de 100; se houver falha após alguns lotes, eles permanecem salvos e repetir a publicação não os duplica. O relatório mostra o total confirmado e as divergências.
 
-**Exportar backup** baixa a versão compartilhada carregada. **Baixar cópia dos dados locais** exporta o armazenamento antigo, inclusive se a conexão falhar. **Importar backup** adiciona serviços ao Supabase sem substituir existentes. Para ver alterações de outra pessoa, clique em **Atualizar**. Edições e exclusões conferem a versão dentro de uma transação e rejeitam mudanças sobre versões antigas. Sem conexão, a cópia local pode ser visualizada, com aviso explícito de que não está sincronizada; gravações não caem silenciosamente no navegador.
+**Exportar backup** baixa a versão compartilhada carregada. **Baixar cópia dos dados locais** exporta o armazenamento antigo, inclusive se a conexão falhar. **Importar backup** adiciona serviços ao Supabase sem substituir existentes. As alterações são verificadas automaticamente a cada 15 segundos enquanto a página está visível e sem formulários abertos. O botão **Atualizar** continua disponível. Edições e exclusões conferem a versão dentro de uma transação e rejeitam mudanças sobre versões antigas. Sem conexão, a cópia local pode ser visualizada, com aviso explícito de que não está sincronizada; gravações não caem silenciosamente no navegador.
 
 Validação: `.venv/bin/python -m pytest -q` e, com o servidor iniciado, `.venv/bin/python tests/ptp_shared_smoke.py`. Os scripts antigos com `local` no nome documentam o fluxo anterior e não representam mais o armazenamento ativo.
 
@@ -129,3 +129,18 @@ A sincronização dos conteúdos locais do mural e dos serviços locais está ne
 Temas disponíveis: **Verde original**, **Azul**, **Escuro** e **Acompanhar o dispositivo**. A escolha é persistida no navegador e também atualiza outras abas abertas do mesmo site. Tema não modifica o formato dos ofícios gerados.
 
 Verificação do fluxo: `.venv/bin/python tests/settings_smoke.py` (servidor em `http://127.0.0.1:5001`).
+
+
+## Histórico, lixeira, alertas e atualização automática do PTP
+
+**Ativação:** depois da configuração inicial `supabase/ptp.sql`, execute [`supabase/ptp_history.sql`](supabase/ptp_history.sql) no SQL Editor e faça o deploy. Não reexecute o script inicial após esta atualização, pois ele contém as funções antigas. O novo script é transacional e pode ser repetido; não apaga serviços. Inclui histórico imutável para os clientes, exclusão lógica, contador transacional de mudanças e restauração com verificação de versão/duplicidade.
+
+Em **Configurações → Responsável pelas alterações**, salve seu nome. Ele é exigido junto da chave de edição para modificar serviços. É um nome autodeclarado, não uma identidade autenticada. O nome acompanha criação, importação, edição, mudança de validação, exclusão e restauração. Registros existentes recebem uma versão inicial atribuída ao sistema. Não é possível reconstruir autores, versões ou exclusões anteriores à ativação.
+
+O cronograma consulta um contador leve a cada 15 segundos e só recarrega os registros quando há mudanças. Pausa em abas ocultas, diálogos abertos, gravações em andamento e durante a rolagem. Uma falha de atualização em segundo plano preserva os dados visíveis. A edição aberta nunca é substituída automaticamente; ao salvar, o servidor rejeita versões desatualizadas.
+
+**Alertas:** atrasado = data anterior ao dia atual de São Paulo e execução ainda ativa; validação pendente = serviço ativo ainda pendente; possível conflito = mesma equipe normalizada em mais de uma SE_AL no mesmo dia. Serviços concluídos/cancelados não entram nesses alertas. O conflito é apenas indicação para revisão, pois não há horários ou duração dos serviços. Contadores seguem os filtros/período; conflitos consideram também pares escondidos por filtros.
+
+Em **Histórico e lixeira**, consulte as alterações (50 por página) e excluídos (100 por página). Os detalhes de um serviço também oferecem **Histórico deste serviço**. Cada entrada mostra responsável, data/hora de São Paulo e dados da versão. Restaurar cria uma nova versão e preserva as anteriores. A recuperação exige chave e responsável e é recusada se o serviço mudou desde a consulta ou se outra OSE/equipe-data ativa já ocupa a chave. Importar dados antigos não restaura registros excluídos silenciosamente.
+
+Testes adicionais: `tests/ptp_activity_smoke.py` usa servidor na porta 5002 e API simulada para testar atualização automática, preservação de formulário, alertas, histórico e recuperação.

@@ -46,15 +46,15 @@ function readRecords() {
   if(text===null)return [];
   try {return checkedRecords(JSON.parse(text));} catch {throw new Error('Não foi possível ler os dados locais. Eles foram preservados; exporte uma cópia antes de corrigir o armazenamento.');}
 }
-let sharedReady=false;
+let sharedReady=false,pendingPTPWrites=0;
 async function requestShared(url,options={}) {
-  const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':AppSettings.token()}:{})}});
+  const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':AppSettings.token(),'X-PTP-Actor':encodeURIComponent(AppSettings.actor())}:{})}});
   const result=await response.json().catch(()=>({error:'Resposta inválida do servidor. Tente novamente.'}));
   if(!response.ok)throw new Error(result.error || 'Não foi possível acessar o cronograma compartilhado.');
   return result;
 }
 async function api(url,options={}) {
-  if(options.method)return requestShared(url,options);
+  if(options.method){pendingPTPWrites++;try{return await requestShared(url,options);}finally{pendingPTPWrites--;}}
   const records=[];let after=null;
   do {
     const page=await requestShared('/api/ptp'+(after?'?after='+encodeURIComponent(after):''));
@@ -114,6 +114,7 @@ function renderAgenda(){
     const row=node('tr'),team=node('td'),service=node('td'),actions=node('td');
     team.append(node('strong',e.team),node('small',e.ose?'OSE '+e.ose:'Sem OSE'));
     service.append(node('strong',e.substation),node('small',e.service));
+    for(const label of window.PTPActivity?.labels(e)||[])service.append(node('span',label,'ptp-alert-badge'));
     const view=node('button','Visualizar','ptp-button'),edit=node('button','Editar','ptp-button');view.onclick=()=>openDetails(e.id);edit.onclick=()=>openEditor(e);actions.append(view,edit);
     row.append(node('td',e.day.split('-').reverse().join('/')),team,service,node('td',priorityLabels[e.priority]),node('td',reviewLabels[e.review]),node('td',executionLabels[e.execution]),actions);body.append(row);
   }
@@ -132,7 +133,7 @@ function renderWeek(){
     const row=node('tr'),label=node('th',name);label.scope='row';row.append(label);
     for(const day of days){const cell=node('td'),items=visible.filter(e=>teamKey(e.team)===key&&e.day===day);
       if(!items.length)cell.append(node('span','Sem serviços','week-empty'));
-      for(const e of items){const button=node('button',undefined,'week-service '+e.execution);button.type='button';button.setAttribute('aria-label',`Visualizar ${e.team}, OSE ${e.ose||'não informada'}, ${day}`);button.append(node('strong',e.substation),node('span',e.service),node('small',e.ose?'OSE '+e.ose:'Sem OSE'),node('span',executionLabels[e.execution],'execution-badge '+e.execution));button.onclick=()=>openDetails(e.id);cell.append(button);}
+      for(const e of items){const button=node('button',undefined,'week-service '+e.execution);button.type='button';button.setAttribute('aria-label',`Visualizar ${e.team}, OSE ${e.ose||'não informada'}, ${day}`);button.append(node('strong',e.substation),node('span',e.service),node('small',e.ose?'OSE '+e.ose:'Sem OSE'),node('span',executionLabels[e.execution],'execution-badge '+e.execution));for(const label of window.PTPActivity?.labels(e)||[])button.append(node('span',label,'ptp-alert-badge'));button.onclick=()=>openDetails(e.id);cell.append(button);}
       row.append(cell);
     }body.append(row);
   }
@@ -155,6 +156,7 @@ $('export-filtered').onclick=()=>{
   const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download='cronograma-ptp-'+(viewMode==='week'?weekDates()[0]+'-semana':month)+'-filtrado.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 function render(){
+  window.PTPActivity?.prepare();
   if(loaded)refreshFilterOptions();
   const visible=filteredEvents();
   $('month-picker').value=month;
@@ -192,6 +194,7 @@ function render(){
       card.append(node('span',executionLabels[e.execution],'execution-badge '+e.execution));
       if(e.ose)card.append(node('span','OSE '+e.ose,'calendar-service-ose'));
       card.append(node('span',e.review==='coerente'?'✓ Ok':e.review==='revisar'?'! Incoerente':e.review==='improcedente'?'× Improcedente':'◷ Pendente','calendar-service-status '+e.review));
+      for(const label of window.PTPActivity?.labels(e)||[])card.append(node('span',label,'ptp-alert-badge'));
       card.onclick=()=>openDetails(e.id);
       const entry=node('div',undefined,'service-entry '+e.priority+' service-kind-'+category.key), validation=node('select',undefined,'card-validation');
       validation.setAttribute('aria-label',`Validação de ${e.team}, OSE ${e.ose || 'não informada'}`);
@@ -220,13 +223,26 @@ function render(){
     edit.onclick=()=>openEditor(e);remove.onclick=async()=>{if(!confirm(`Excluir o serviço de ${e.team} em ${e.day.split('-').reverse().join('/')}?`))return;remove.disabled=true;try{await api('/api/ptp/'+e.id,{method:'DELETE',body:JSON.stringify({version:e.version})});await load();}catch(error){message('ptp-message',error.message);}finally{remove.disabled=false;}};
     view.onclick=()=>openDetails(e.id);controls.append(view,edit,remove);card.append(controls);list.append(card);
   }
+  window.PTPActivity?.render(visible);
 }
-async function load(){
- const serial=++generation;loaded=false;events=[];allEvents=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');
- try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;allEvents=result.allEvents;sharedReady=true;loaded=true;$('sync-status').textContent=`Conectado ao Supabase · ${allEvents.length} serviços compartilhados.`;render();}
- catch(error){if(serial===generation){sharedReady=false;try{allEvents=readRecords();events=allEvents.filter(e=>e.day.startsWith(month+'-'));loaded=true;render();}catch(localError){message('ptp-message',localError.message);}$('sync-status').textContent=error.message+' Exibindo somente a cópia local deste navegador, sem sincronização.';message('ptp-message','O cronograma compartilhado está indisponível. Nenhuma alteração será salva apenas no navegador.');}}
- finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}
+let activeLoads=0,lastRevision=null;
+async function load(silent=false){
+ silent=silent===true;
+ const serial=++generation;activeLoads++;
+ if(!silent){loaded=false;events=[];allEvents=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');}
+ try{
+  const revision=await requestShared('/api/ptp/revision');
+  const result=await api('/api/ptp?month='+month);
+  if(serial!==generation || (silent && document.querySelector('dialog[open]')))return;
+  lastRevision=revision.revision;events=result.events;allEvents=result.allEvents;sharedReady=true;loaded=true;
+  $('sync-status').textContent=`Conectado ao Supabase · ${allEvents.length} serviços compartilhados.`;
+  $('auto-status').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR')+' · verificação automática a cada 15 segundos';render();
+ }catch(error){if(serial===generation){
+  if(!silent){sharedReady=false;try{allEvents=readRecords();events=allEvents.filter(e=>e.day.startsWith(month+'-'));loaded=true;render();}catch(localError){message('ptp-message',localError.message);}$('sync-status').textContent=error.message+' Exibindo somente a cópia local deste navegador, sem sincronização.';}
+  $('auto-status').textContent='Sem atualização automática: '+error.message;
+ }}finally{activeLoads--;if(serial===generation)$('calendar').setAttribute('aria-busy','false');}
 }
+
 function move(delta){if(viewMode==='week'){const day=new Date(selected+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+delta*7);selected=day.toISOString().slice(0,10);month=selected.slice(0,7);load();return;}const [y,m]=month.split('-').map(Number);const date=new Date(y,m-1+delta,1);month=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;selected=month+'-01';load();}
 function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose','execution'])$(name).value=event[name];$('notes').required=false;$('editor').showModal();}
 let viewingId=null;

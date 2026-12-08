@@ -5,7 +5,7 @@ import os
 import re
 import unicodedata
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, unquote
 from urllib.request import Request, urlopen
 from uuid import uuid4
 from flask import Blueprint, jsonify, request
@@ -67,7 +67,7 @@ def store(method, path, body=None):
             return json.loads(result.read())
     except HTTPError as error:
         if error.code in (400,404):
-            raise RuntimeError('Verifique a instalação do cronograma no Supabase: execute o arquivo supabase/ptp.sql no SQL Editor.') from None
+            raise RuntimeError('Verifique a instalação do cronograma no Supabase: execute supabase/ptp.sql e depois supabase/ptp_history.sql no SQL Editor.') from None
         raise RuntimeError('Não foi possível acessar o cronograma compartilhado. Tente novamente.') from None
     except (URLError,TimeoutError,ValueError):
         raise RuntimeError('Falha na conexão com o cronograma compartilhado. Seus dados locais foram preservados.') from None
@@ -94,7 +94,7 @@ def unavailable(error):
 @shared_ptp.get('/api/ptp')
 def list_events():
     after = request.args.get('after','')
-    query = {'select':'id,version,data','order':'id.asc','limit':'250'}
+    query = {'select':'id,version,data','order':'id.asc','limit':'250','deleted_at':'is.null'}
     if after:
         query['id']='gt.'+identifier(after)
     rows = store('GET','ptp_events?'+urlencode(query))
@@ -102,7 +102,10 @@ def list_events():
 
 
 def rpc_result(name, body):
-    result = store('POST','rpc/'+name,body)
+    who = unquote(request.headers.get('X-PTP-Actor', ''))
+    if not 2 <= len(who.strip()) <= 120 or any(ord(c)<32 for c in who):
+        raise ValueError('Informe seu nome em Configurações → Responsável pelas alterações e salve.')
+    result = store('POST','rpc/ptp_mutate',{'p_operation':name.removeprefix('ptp_'),'p_args':body,'p_actor':who.strip()})
     return jsonify(result),409 if result.get('error') else 200
 
 
@@ -127,7 +130,7 @@ def change_event(event_id):
 def check_event():
     raw=request.get_json(silent=True)
     data,key=validate(raw)
-    query={'select':'id','record_key':'eq.'+key,'limit':'1'}
+    query={'select':'id','record_key':'eq.'+key,'limit':'1','deleted_at':'is.null'}
     rows=store('GET','ptp_events?'+urlencode(query))
     if rows and rows[0]['id'] != raw.get('id'):
         return jsonify(error='OSE já cadastrada, ou equipe sem OSE repetida neste dia.'),409
@@ -144,3 +147,52 @@ def import_events():
         data,key=validate(item)
         records.append({'id':identifier(item['id']) if 'id' in item else str(uuid4()),'record_key':key,'data':data})
     return rpc_result('ptp_import',{'p_records':records,'p_mode':raw['mode']})
+
+
+@shared_ptp.get('/api/ptp/revision')
+def revision():
+    rows=store('GET','ptp_revision?select=version&singleton=eq.true&limit=1')
+    return jsonify(revision=str(rows[0]['version']) if rows else '0')
+
+
+def cursor_query(query):
+    before=request.args.get('before')
+    if before:
+        if not before.isdigit() or len(before)>19:
+            raise ValueError('Página inválida.')
+        query['id']='lt.'+before
+    return query
+
+
+@shared_ptp.get('/api/ptp/history')
+@shared_ptp.get('/api/ptp/<event_id>/history')
+def history(event_id=None):
+    query=cursor_query({'select':'id,event_id,version,action,actor,data,created_at,deleted_at','order':'id.desc','limit':'50'})
+    current=None
+    if event_id:
+        identifier(event_id)
+        query['event_id']='eq.'+event_id
+        rows=store('GET','ptp_events?'+urlencode({'select':'version','id':'eq.'+event_id}))
+        current=rows[0]['version'] if rows else None
+    rows=store('GET','ptp_history?'+urlencode(query))
+    return jsonify(history=rows,current_version=current,next=str(rows[-1]['id']) if len(rows)==50 else None)
+
+
+@shared_ptp.get('/api/ptp/trash')
+def trash():
+    query={'select':'id,version,data,deleted_at','deleted_at':'not.is.null','order':'id.asc','limit':'100'}
+    after=request.args.get('after')
+    if after:query['id']='gt.'+identifier(after)
+    rows=store('GET','ptp_events?'+urlencode(query))
+    return jsonify(events=[{**row['data'],'id':row['id'],'version':row['version'],'deleted_at':row['deleted_at']} for row in rows],next=rows[-1]['id'] if len(rows)==100 else None)
+
+
+@shared_ptp.post('/api/ptp/<event_id>/restore')
+def restore(event_id):
+    identifier(event_id)
+    raw=request.get_json(silent=True)
+    expected=version(raw)
+    snapshot=raw.get('history_id')
+    if snapshot is not None and (type(snapshot) is not int or not 1 <= snapshot <= 9223372036854775807):
+        raise ValueError('Versão de histórico inválida.')
+    return rpc_result('ptp_restore',{'p_id':event_id,'p_history_id':snapshot,'p_version':expected})
