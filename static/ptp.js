@@ -46,30 +46,53 @@ function readRecords() {
   if(text===null)return [];
   try {return checkedRecords(JSON.parse(text));} catch {throw new Error('Não foi possível ler os dados locais. Eles foram preservados; exporte uma cópia antes de corrigir o armazenamento.');}
 }
-function writeRecords(records) {
-  const checked=checkedRecords(records);
-  try {localStorage.setItem(STORAGE_KEY,JSON.stringify(checked));} catch {throw new Error('Não foi possível salvar neste navegador. Verifique o espaço e a permissão de armazenamento. O formulário foi preservado.');}
+let sharedReady=false;
+async function requestShared(url,options={}) {
+  const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':$('ptp-token').value}:{})}});
+  const result=await response.json().catch(()=>({error:'Resposta inválida do servidor. Tente novamente.'}));
+  if(!response.ok)throw new Error(result.error || 'Não foi possível acessar o cronograma compartilhado.');
+  return result;
 }
-async function withStorageLock(action) {
-  return navigator.locks ? navigator.locks.request(STORAGE_KEY,action) : action();
+async function api(url,options={}) {
+  if(options.method)return requestShared(url,options);
+  const records=[];let after=null;
+  do {
+    const page=await requestShared('/api/ptp'+(after?'?after='+encodeURIComponent(after):''));
+    records.push(...page.events.map(validateEvent));
+    if(page.next && page.next===after)throw new Error('A paginação do cronograma falhou. Atualize a página.');
+    after=page.next;
+  }while(after);
+  const wanted=new URL(url,location.origin).searchParams.get('month');
+  return {allEvents:records,events:records.filter(e=>e.day.startsWith(wanted+'-')).sort((a,b)=>a.day.localeCompare(b.day)||a.team.localeCompare(b.team))};
 }
-async function api(url, options={}) {
-  return withStorageLock(()=>{
-    const records=readRecords();
-    if(!options.method)return {allEvents:records,events:records.filter(e=>e.day.startsWith(new URL(url,location.origin).searchParams.get('month')+'-')).sort((a,b)=>a.day.localeCompare(b.day)||a.team.localeCompare(b.team))};
-    const raw=JSON.parse(options.body), id=url.split('/').pop(), current=records.find(e=>e.id===id);
-    if(options.method==='DELETE') {
-      if(!current || raw.version!==current.version)throw new Error('O agendamento mudou ou foi removido. Atualize o calendário.');
-      writeRecords(records.filter(e=>e.id!==id));return null;
+function downloadBackup(raw,name){const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),link=node('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function localCount(){try{const records=readRecords();$('local-ptp-count').textContent=`${records.length} serviços salvos neste navegador. A publicação preserva esta cópia e não sobrescreve serviços compartilhados.`;$('publish-local-ptp').disabled=!records.length;}catch(error){$('local-ptp-count').textContent=error.message;$('publish-local-ptp').disabled=true;}}
+async function importShared(records,mode){
+  const report={inserted:0,duplicates:0,conflicts:[]};$('sync-conflicts').replaceChildren();
+  try{
+    for(let offset=0;offset<records.length;offset+=100){
+      $('sync-feedback').textContent=`Publicando lote ${Math.floor(offset/100)+1} de ${Math.ceil(records.length/100)}…`;
+      const batch=await api('/api/ptp/import',{method:'POST',body:JSON.stringify({mode,records:records.slice(offset,offset+100)})});
+      report.inserted+=batch.inserted;report.duplicates+=batch.duplicates;report.conflicts.push(...batch.conflicts);
     }
-    const data=validateEvent(raw), checking=id==='validate';
-    if(options.method==='PUT' && (!current || current.version!==raw.version))throw new Error('O agendamento foi alterado em outra aba. Atualize antes de editar.');
-    if(records.some(e=>recordKey(e)===recordKey(data) && e.id!==(checking?data.id:current?.id)))throw new Error('Conflito: esta OSE já foi cadastrada, ou a equipe já possui um serviço sem OSE neste dia.');
-    if(checking)return {message:'Campos completos e nenhuma duplicidade de OSE ou de equipe sem OSE neste dia. A conferência técnica deve ser registrada no campo de coerência.'};
-    const saved={...data,id:current?.id||crypto.randomUUID(),version:current?current.version+1:1};
-    writeRecords([...records.filter(e=>e.id!==saved.id),saved]);return {event:saved};
-  });
+    return report;
+  }catch(error){throw new Error(`${error.message} ${report.inserted} serviços confirmados nos lotes anteriores. Tente novamente: duplicados serão ignorados.`);}
+  finally{
+    $('sync-feedback').textContent=`${report.inserted} publicados · ${report.duplicates} duplicados ignorados · ${report.conflicts.length} divergências não importadas.`;
+    for(const item of report.conflicts.slice(0,100))$('sync-conflicts').append(node('p',`OSE ${item.ose||'não informada'} · ${item.team} · ${item.day}: registro divergente, preservado para revisão.`,'field-help'));
+    if(report.conflicts.length>100)$('sync-conflicts').append(node('p','Mostrando as primeiras 100 divergências. Revise os dados de origem antes de tentar novamente.','field-help'));
+  }
 }
+$('publish-local-ptp').onclick=async()=>{
+  try{
+    const local=readRecords();if(!local.length)return;
+    if(!confirm(`Publicar ${local.length} serviços para todos os usuários? Os dados locais serão preservados e registros divergentes não serão sobrescritos.`))return;
+    $('publish-local-ptp').disabled=true;const report=await importShared(local,'local');await load();
+    message('ptp-message',`${report.inserted} serviços publicados no Supabase. ${report.duplicates} duplicados ignorados; ${report.conflicts.length} divergências para revisar.`,true);
+  }catch(error){message('ptp-message',error.message);}finally{localCount();}
+};
+$('export-local-ptp').onclick=()=>{try{downloadBackup(localStorage.getItem(STORAGE_KEY)||'[]','cronograma-local-'+today+'.json');}catch(error){message('ptp-message',error.message);}};
+localCount();
 let viewMode='calendar', agendaPage=1;
 const dayScrollPositions=new Map();
 const filterIds=['filter-search','filter-team','filter-se','filter-substation','filter-priority','filter-review','filter-execution'];
@@ -223,13 +246,18 @@ function render(){
     view.onclick=()=>openDetails(e.id);controls.append(view,edit,remove);card.append(controls);list.append(card);
   }
 }
-async function load(){const serial=++generation;loaded=false;events=[];allEvents=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;allEvents=result.allEvents;loaded=true;render();}catch(error){if(serial===generation)message('ptp-message',error.message);}finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}}
+async function load(){
+ const serial=++generation;loaded=false;events=[];allEvents=[];render();$('calendar').setAttribute('aria-busy','true');message('ptp-message','');
+ try{const result=await api('/api/ptp?month='+month);if(serial!==generation)return;events=result.events;allEvents=result.allEvents;sharedReady=true;loaded=true;$('sync-status').textContent=`Conectado ao Supabase · ${allEvents.length} serviços compartilhados.`;render();}
+ catch(error){if(serial===generation){sharedReady=false;try{allEvents=readRecords();events=allEvents.filter(e=>e.day.startsWith(month+'-'));loaded=true;render();}catch(localError){message('ptp-message',localError.message);}$('sync-status').textContent=error.message+' Exibindo somente a cópia local deste navegador, sem sincronização.';message('ptp-message','O cronograma compartilhado está indisponível. Nenhuma alteração será salva apenas no navegador.');}}
+ finally{if(serial===generation)$('calendar').setAttribute('aria-busy','false');}
+}
 function move(delta){if(viewMode==='week'){const day=new Date(selected+'T12:00:00Z');day.setUTCDate(day.getUTCDate()+delta*7);selected=day.toISOString().slice(0,10);month=selected.slice(0,7);load();return;}const [y,m]=month.split('-').map(Number);const date=new Date(y,m-1+delta,1);month=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;selected=month+'-01';load();}
 function openEditor(event=null){editing=event;form.reset();message('form-message','');$('editor-title').textContent=event?'Editar serviço':'Novo serviço';$('day').value=event?event.day:selected;if(event)for(const name of ['day','team','substation','team_type','service','priority','review','notes','ose','execution'])$(name).value=event[name];$('notes').required=false;$('editor').showModal();}
 let viewingId=null;
 function openDetails(id){
   try{
-    const event=readRecords().find(e=>e.id===id);
+    const event=allEvents.find(e=>e.id===id);
     if(!event)throw new Error('O serviço foi removido. Atualize o calendário.');
     viewingId=id;$('details-title').textContent=event.team;
     const body=$('service-details');body.replaceChildren();
@@ -241,7 +269,7 @@ function openDetails(id){
 $('details-close').onclick=()=>$('details-dialog').close();
 $('details-edit').onclick=()=>{
   try{
-    const event=readRecords().find(e=>e.id===viewingId);
+    const event=allEvents.find(e=>e.id===viewingId);
     if(!event)throw new Error('O serviço foi removido. Atualize o calendário.');
     $('details-dialog').close();openEditor(event);
   }catch(error){$('details-dialog').close();message('ptp-message',error.message);}
@@ -250,33 +278,21 @@ function payload(){return {...Object.fromEntries(new FormData(form)),...(editing
 async function submit(checking){if(!form.reportValidity())return;const data=payload();$('save').disabled=$('validate').disabled=true;try{if(checking){const result=await api('/api/ptp/validate',{method:'POST',body:JSON.stringify(data)});message('form-message',result.message,true);}else{await api('/api/ptp'+(editing?'/'+editing.id:''),{method:editing?'PUT':'POST',body:JSON.stringify(data)});$('editor').close();selected=data.day;month=selected.slice(0,7);await load();}}catch(error){message('form-message',error.message);}finally{$('save').disabled=$('validate').disabled=false;}}
 $('previous').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{selected=today;month=today.slice(0,7);load();};$('refresh').onclick=load;$('new').onclick=()=>openEditor();$('close').onclick=()=>$('editor').close();$('review').onchange=()=>{$('notes').required=false;};$('validate').onclick=()=>submit(true);form.onsubmit=e=>{e.preventDefault();submit(false);};load();
 
-window.addEventListener('storage',event=>{if(event.key===STORAGE_KEY || event.key===null)load();});
+window.addEventListener('storage',event=>{if(event.key===STORAGE_KEY||event.key===null)localCount();});
 $('export').onclick=()=>{
-  try {
-    const raw=localStorage.getItem(STORAGE_KEY);
-    const blob=new Blob([raw===null?'[]':raw],{type:'application/json'});
-    const url=URL.createObjectURL(blob), link=document.createElement('a');
-    link.href=url;link.download='cronograma-ptp-'+today+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  } catch {message('ptp-message','Não foi possível exportar os dados do navegador.');}
+  if(!sharedReady || !loaded){message('ptp-message','Atualize a conexão para exportar o cronograma compartilhado. A cópia local pode ser baixada no painel de sincronização.');return;}
+  downloadBackup(JSON.stringify(allEvents),'cronograma-compartilhado-'+today+'.json');
 };
 $('import').onclick=()=>$('backup-file').click();
 $('backup-file').onchange=async event=>{
-  const file=event.target.files[0];if(!file)return;
-  try {
-    if(file.size>5*1024*1024)throw new Error('O backup deve ter no máximo 5 MB.');
-    const incoming=checkedRecords(JSON.parse(await file.text()));
-    if(!confirm(`Importar ${incoming.length} serviços? Os registros atuais serão mantidos. Conflitos cancelarão a importação.`))return;
-    await withStorageLock(()=>{
-      const records=readRecords(), combined=[...records];
-      for(const item of incoming){
-        const current=records.find(e=>e.id===item.id);
-        if(current){if(JSON.stringify(current)!==JSON.stringify(item))throw new Error('O backup tem versões diferentes de serviços existentes. Nenhum dado foi alterado.');}
-        else combined.push(item);
-      }
-      writeRecords(combined);
-    });
-    await load();message('ptp-message','Backup importado com sucesso.',true);
-  } catch(error){message('ptp-message','Não foi possível importar: '+error.message);} finally {event.target.value='';}
+ const file=event.target.files[0];if(!file)return;
+ try{
+  if(file.size>5*1024*1024)throw new Error('O backup deve ter no máximo 5 MB.');
+  const incoming=checkedRecords(JSON.parse(await file.text()));
+  if(!confirm(`Publicar ${incoming.length} serviços do backup? Registros existentes serão preservados; divergências não serão importadas.`))return;
+  const report=await importShared(incoming,'backup');await load();
+  message('ptp-message',`${report.inserted} serviços do backup publicados. ${report.duplicates} duplicados ignorados; ${report.conflicts.length} divergências para revisar.`,true);
+ }catch(error){message('ptp-message','Não foi possível importar: '+error.message);}finally{event.target.value='';}
 };
 
 let spreadsheetResult=null, spreadsheetGeneration=0;
@@ -292,7 +308,7 @@ function analyzeSpreadsheet(result, existing) {
   return {fresh,duplicates,conflicts};
 }
 function showSpreadsheet(result) {
-  const report=analyzeSpreadsheet(result,readRecords());
+  const report=analyzeSpreadsheet(result,allEvents);
   $('spreadsheet-message').textContent=`${report.fresh.length} novos · ${report.duplicates.length} duplicados ignorados · ${report.conflicts.length} OSEs com divergências · ${result.errors.length} linhas inválidas.`;
   $('spreadsheet-confirm').disabled=!report.fresh.length;
   const preview=$('spreadsheet-preview');preview.replaceChildren();
@@ -339,18 +355,14 @@ $('spreadsheet-dialog').addEventListener('close',()=>{spreadsheetGeneration++;if
 $('spreadsheet-file').onchange=()=>readSpreadsheet();
 $('spreadsheet-sheet').onchange=event=>readSpreadsheet(event.target.value);
 $('spreadsheet-confirm').onclick=async()=>{
-  if(!spreadsheetResult)return;
-  $('spreadsheet-confirm').disabled=true;
-  try{
-    let report;
-    await withStorageLock(()=>{
-      const existing=readRecords();report=analyzeSpreadsheet(spreadsheetResult,existing);
-      if(report.fresh.length)writeRecords([...existing,...report.fresh.map(e=>({...e,id:crypto.randomUUID(),version:1}))]);
-    });
-    if(report.fresh.length){selected=report.fresh.map(e=>e.day).sort()[0];month=selected.slice(0,7);}
-    await load();
-    showSpreadsheet(spreadsheetResult);
-    $('spreadsheet-message').textContent=`${report.fresh.length} serviços importados. ${report.duplicates.length} duplicados ignorados. ${report.conflicts.length} divergências e ${spreadsheetResult.errors.length} linhas inválidas não foram importadas.`;
-    message('ptp-message',`${report.fresh.length} serviços importados da planilha e salvos neste navegador.`,true);
-  }catch(error){$('spreadsheet-message').textContent=error.message;$('spreadsheet-confirm').disabled=false;}
+ if(!spreadsheetResult)return;
+ $('spreadsheet-confirm').disabled=true;
+ try{
+  // Recheck every valid row on the server; another user may have edited since preview.
+  const report=await importShared(spreadsheetResult.records.map(validateEvent),'spreadsheet');
+  if(spreadsheetResult.records.length){selected=spreadsheetResult.records.map(e=>e.day).sort()[0];month=selected.slice(0,7);}
+  await load();showSpreadsheet(spreadsheetResult);
+  $('spreadsheet-message').textContent=`${report.inserted} serviços publicados no Supabase. ${report.duplicates} duplicados ignorados. ${report.conflicts.length} divergências e ${spreadsheetResult.errors.length} linhas inválidas não foram importadas. Veja as divergências no painel de sincronização.`;
+  message('ptp-message',`${report.inserted} serviços da planilha publicados no cronograma compartilhado.`,true);
+ }catch(error){$('spreadsheet-message').textContent=error.message;$('spreadsheet-confirm').disabled=false;}
 };

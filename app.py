@@ -16,6 +16,8 @@ ROOT = Path(__file__).parent
 app = Flask(__name__)
 from ptp import ptp
 app.register_blueprint(ptp)
+from ptp_shared import shared_ptp
+app.register_blueprint(shared_ptp)
 from mural import mural
 app.register_blueprint(mural)
 from dashboard import dashboard

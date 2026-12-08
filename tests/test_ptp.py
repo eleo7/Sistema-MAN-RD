@@ -2,13 +2,16 @@ from app import app
 
 
 def test_calendar_without_database(monkeypatch):
-    monkeypatch.setenv('VERCEL', '1')
-    monkeypatch.delenv('DATABASE_URL', raising=False)
+    monkeypatch.delenv('SUPABASE_URL', raising=False)
+    monkeypatch.delenv('SUPABASE_SERVICE_ROLE_KEY', raising=False)
     client = app.test_client()
     assert '/cronograma-ptp' in client.get('/').text
     page = client.get('/cronograma-ptp')
     assert page.status_code == 200
-    assert 'Salvo neste navegador' in page.text
+    assert 'Cronograma compartilhado' in page.text
+    assert 'Publicar serviços deste navegador' in page.text
+    assert 'Baixar cópia dos dados locais' in page.text
     assert 'Exportar backup' in page.text
-    assert 'DATABASE_URL' not in page.text
-    assert client.get('/api/ptp?month=2026-11').status_code == 404
+    response = client.get('/api/ptp')
+    assert response.status_code == 503
+    assert 'SUPABASE_URL' in response.json['error']

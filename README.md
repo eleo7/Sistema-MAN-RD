@@ -54,15 +54,17 @@ Para reiniciar manualmente: `bash .devcontainer/start.sh`. Os logs ficam em `.ru
 
 A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe, subestação, tipo de equipe, serviço, prioridade e revisão de coerência. Permite incluir, editar e excluir; oferece validação Ok, Incoerente ou Improcedente e observações opcionais. A conferência automática verifica preenchimento e impede OSEs repetidas; para serviços sem OSE, impede dois cadastros da mesma equipe no mesmo dia. Ela não substitui a conferência técnica pelo responsável. Alterações concorrentes são detectadas para não sobrescrever edições de outra pessoa.
 
-### Armazenamento no navegador
+### Armazenamento compartilhado (Supabase)
 
-O cronograma funciona sem PostgreSQL, Supabase ou DATABASE_URL. Os serviços ficam no localStorage do navegador, por endereço do site, e permanecem após recarregar a página. Não há sincronização entre computadores, perfis ou domínios. Limpar os dados do site ou usar uma sessão privada pode apagar os registros.
+O cronograma agora lê e grava serviços no mesmo Supabase do mural. A consulta é pública para visitantes do site; criar, editar, excluir, importar e publicar dados locais exige a chave `MURAL_ADMIN_TOKEN`, informada no painel de sincronização. Ela fica somente na memória da página. Não é necessário configurar `DATABASE_URL`.
 
-Use **Exportar backup** para baixar todos os meses em JSON e **Importar backup** para adicioná-los a outro navegador. A importação preserva os registros atuais, ignora cópias idênticas e rejeita o arquivo inteiro se houver dados inválidos, versões divergentes ou conflito de equipe/data. Falhas de armazenamento são exibidas sem limpar o formulário. Abas abertas no mesmo navegador atualizam a programação quando os dados mudam.
+**Ativação:** execute [`supabase/ptp.sql`](supabase/ptp.sql) no SQL Editor do Supabase. O script cria `ptp_events` e funções transacionais, com RLS e acesso direto restrito. Use as variáveis já existentes `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `MURAL_ADMIN_TOKEN` na Vercel e faça novo deploy.
 
-Nenhum dado existente no banco é apagado ou migrado por esta alteração. Caso tenha usado a versão anterior, será necessário exportar esses dados separadamente. A tabela anterior pode continuar no Supabase, mas a aplicação não a consulta mais.
+No navegador onde estavam os registros, abra **Cronograma PTP → Sincronizar dados locais e habilitar edição**, informe a chave e clique em **Publicar serviços deste navegador**. Nenhum dado local é removido. Serviços idênticos são ignorados; OSEs ou identificadores divergentes ficam para revisão e não são sobrescritos. OSE é única; sem OSE, a chave é equipe normalizada + data. A importação usa lotes de 100; se houver falha após alguns lotes, eles permanecem salvos e repetir a publicação não os duplica. O relatório mostra o total confirmado e as divergências.
 
-Validação local: `.venv/bin/python -m pytest -q` e, com o servidor iniciado, `.venv/bin/python tests/ptp_browser_smoke.py` e `.venv/bin/python tests/ptp_local_smoke.py`.
+**Exportar backup** baixa a versão compartilhada carregada. **Baixar cópia dos dados locais** exporta o armazenamento antigo, inclusive se a conexão falhar. **Importar backup** adiciona serviços ao Supabase sem substituir existentes. Para ver alterações de outra pessoa, clique em **Atualizar**. Edições e exclusões conferem a versão dentro de uma transação e rejeitam mudanças sobre versões antigas. Sem conexão, a cópia local pode ser visualizada, com aviso explícito de que não está sincronizada; gravações não caem silenciosamente no navegador.
+
+Validação: `.venv/bin/python -m pytest -q` e, com o servidor iniciado, `.venv/bin/python tests/ptp_shared_smoke.py`. Os scripts antigos com `local` no nome documentam o fluxo anterior e não representam mais o armazenamento ativo.
 
 ### Importar planilha PTP
 
@@ -72,7 +74,7 @@ A prévia informa novos serviços, duplicados, divergências e linhas inválidas
 
 Se houver TIPO DA DEMANDA, seu texto é aproveitado na descrição do serviço. Os demais valores iniciais são: tipo de equipe Não informado, prioridade Média e conferência Pendente. Revise-os após importar. OSE também pode ser editada no formulário manual. Backups anteriores sem OSE continuam aceitos.
 
-O arquivo é lido inteiramente no navegador, em um Web Worker, sem upload ao Vercel. Filtros visuais do Excel (incluindo agrupamentos por mês/ano) são ignorados na cópia em memória: todas as linhas da aba são analisadas, inclusive as ocultas pelo filtro. O arquivo original não é alterado. Linhas apenas formatadas e vazias não contam no limite. A leitura tem limite de dois minutos; para arquivos muito complexos, salve somente a aba desejada como CSV. Os agendamentos continuam salvos exclusivamente no navegador; exporte backups. Não é necessário PostgreSQL.
+O arquivo é lido inteiramente no navegador, em um Web Worker, sem upload ao Vercel. Filtros visuais do Excel (incluindo agrupamentos por mês/ano) são ignorados na cópia em memória: todas as linhas da aba são analisadas, inclusive as ocultas pelo filtro. O arquivo original não é alterado. Linhas apenas formatadas e vazias não contam no limite. A leitura tem limite de dois minutos; para arquivos muito complexos, salve somente a aba desejada como CSV. Após confirmar, somente os registros válidos são enviados em lotes ao Supabase. As duplicidades são reavaliadas no servidor para considerar alterações feitas por outros usuários desde a prévia.
 
 ### Visualizar e editar pelo calendário
 

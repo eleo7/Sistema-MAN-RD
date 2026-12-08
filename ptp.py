@@ -1,4 +1,4 @@
-"""Calendar page. Scheduling data stays in the user's browser."""
+"""Calendar page. Scheduling data is shared through Supabase."""
 from flask import Blueprint, render_template
 
 ptp = Blueprint('ptp', __name__)
