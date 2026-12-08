@@ -13,6 +13,7 @@ with sync_playwright() as pw:
     def api(route):
         global revision,reads,trash
         req=route.request;path=urlsplit(req.url).path
+        if path=='/api/settings/access':route.fulfill(json={'authorized':True,'ok':True});return
         if path.endswith('/revision'):route.fulfill(json={'revision':str(revision)});return
         if path=='/api/ptp':reads+=1;route.fulfill(json={'events':rows,'next':None});return
         if path.endswith('/trash'):route.fulfill(json={'events':trash,'next':None});return
@@ -26,7 +27,7 @@ with sync_playwright() as pw:
             item={'id':1,'event_id':'a','version':1,'action':'created','actor':'Leonardo','data':rows[0],'created_at':'2026-12-08T12:00:00Z','deleted_at':None}
             route.fulfill(json={'history':[item],'current_version':2,'next':None});return
         route.fulfill(status=404,json={'error':path})
-    page.route('**/api/ptp**',api);page.goto('http://127.0.0.1:5002/cronograma-ptp');page.wait_for_function('allEvents.length===3')
+    page.route('**/api/**',api);page.goto('http://127.0.0.1:5002/cronograma-ptp');page.wait_for_function('allEvents.length===3')
     page.evaluate("sessionStorage.setItem('man-rd-actor','Leonardo');sessionStorage.setItem('man-rd-access-session','editor')");page.reload();page.wait_for_function('allEvents.length===3')
     # The previous day may belong to a different month; summary follows visible period.
     assert page.locator('#ptp-alert-summary').inner_text().endswith('Possíveis conflitos')

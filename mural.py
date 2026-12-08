@@ -12,6 +12,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 
 from flask import Blueprint, jsonify, request, Response
 from PIL import Image
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 mural = Blueprint('mural', __name__)
 REPORT_LINK = 'urn:man-rd:maintenance-report'
@@ -42,10 +43,29 @@ def no_cache(response):
     return response
 
 
-def authorized():
+EDITOR_COOKIE = 'man_rd_editor'
+EDITOR_MAX_AGE = 30 * 24 * 60 * 60
+
+
+def key_authorized():
     expected = os.environ.get('MURAL_ADMIN_TOKEN', '')
     supplied = request.headers.get('X-Mural-Token', '')
     return bool(expected and supplied and hmac.compare_digest(expected.encode(), supplied.encode()))
+
+
+def editor_serializer():
+    return URLSafeTimedSerializer(os.environ['MURAL_ADMIN_TOKEN'], salt='man-rd-editor-v1')
+
+
+def authorized():
+    if key_authorized():
+        return True
+    if not os.environ.get('MURAL_ADMIN_TOKEN'):
+        return False
+    try:
+        return editor_serializer().loads(request.cookies.get(EDITOR_COOKIE, ''), max_age=EDITOR_MAX_AGE) == 'editor'
+    except (BadSignature, SignatureExpired):
+        return False
 
 
 def validate(data):

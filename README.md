@@ -56,7 +56,7 @@ A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe,
 
 ### Armazenamento compartilhado (Supabase)
 
-O cronograma agora lê e grava serviços no mesmo Supabase do mural. A consulta é pública para visitantes do site; criar, editar, excluir, importar e publicar dados locais exige a chave `MURAL_ADMIN_TOKEN`, aplicada em **Configurações**, na engrenagem ao lado do nome do criador. Ela fica no `sessionStorage` desta aba durante a sessão, permitindo navegar entre menus. Não é necessário configurar `DATABASE_URL`.
+O cronograma agora lê e grava serviços no mesmo Supabase do mural. A consulta é pública para visitantes do site; criar, editar, excluir, importar e publicar dados locais exige a chave `MURAL_ADMIN_TOKEN`, aplicada em **Configurações**, na engrenagem ao lado do nome do criador. A autorização dura até 30 dias neste navegador, em cookie assinado HttpOnly; a chave não é persistida no armazenamento da página. Não é necessário configurar `DATABASE_URL`.
 
 **Ativação:** execute [`supabase/ptp.sql`](supabase/ptp.sql) no SQL Editor do Supabase. O script cria `ptp_events` e funções transacionais, com RLS e acesso direto restrito. Use as variáveis já existentes `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `MURAL_ADMIN_TOKEN` na Vercel e faça novo deploy.
 
@@ -105,7 +105,7 @@ O mural usa a API REST do Supabase; o cronograma continua local ao navegador.
 4. No navegador onde os conteúdos antigos foram adicionados, abra **Configurações**, aplique a chave de edição e, em **Sincronização do mural**, clique em **Publicar conteúdos locais do mural**. Essa ação é explícita, preserva as cópias locais e pode ser repetida sem duplicar conteúdos idênticos.
 5. Abra o site em outro navegador e clique em **Atualizar mural** para verificar. Sem configuração ou em caso de falha, a tela informa a indisponibilidade; cópias locais não são apresentadas como compartilhadas.
 
-A chave fica somente no armazenamento de sessão da aba, sem ser gravada no localStorage. Use **Encerrar acesso** em Configurações para removê-la. Prints são reduzidos para até 1600 px e guardados no banco; são carregados individualmente para evitar respostas grandes na Vercel. Cada publicação admite até 1,8 MB de imagem codificada. O mural mostra até 1000 publicações recentes.
+A chave é enviada uma vez para autorizar o navegador por até 30 dias. O cookie é HttpOnly, SameSite Strict e Secure na Vercel; trocar `MURAL_ADMIN_TOKEN` invalida as autorizações anteriores. Use **Encerrar acesso** para remover a autorização deste navegador. Prints são reduzidos para até 1600 px e guardados no banco; são carregados individualmente para evitar respostas grandes na Vercel. Cada publicação admite até 1,8 MB de imagem codificada. O mural mostra até 1000 publicações recentes.
 
 ### Print do relatório em destaque na Home (fluxo anterior, substituído pelo dashboard)
 
@@ -122,7 +122,7 @@ Aplique a chave uma vez em **Configurações**. Em **Editar e publicar indicador
 
 ## Configurações centralizadas
 
-A engrenagem ao lado do criador está disponível na Home, no Ofício AMMA e no Cronograma, inclusive no celular. A chave é conferida pelo servidor antes de ser aplicada a mural, dashboard e cronograma. Navegar entre esses menus na mesma aba mantém o acesso da sessão; outra sessão independente precisa informar sua própria chave. **Encerrar acesso** remove a chave da aba, sem alterar os dados publicados.
+A engrenagem ao lado do criador está disponível na Home, no Ofício AMMA e no Cronograma, inclusive no celular. A chave é conferida pelo servidor antes de ser aplicada a mural, dashboard e cronograma. A autorização continua ao trocar de menu, abrir outra aba ou reabrir o navegador, por até 30 dias. Outro navegador ou dispositivo precisa ser autorizado separadamente. **Encerrar acesso** remove a autorização e o responsável deste navegador, sem alterar os dados publicados. O nome informado é lembrado em localStorage; a chave não.
 
 A sincronização dos conteúdos locais do mural e dos serviços locais está neste painel e pode ser executada a partir de qualquer página. A publicação continua explícita: apenas aplicar a chave não envia dados antigos automaticamente.
 
@@ -144,3 +144,5 @@ O cronograma consulta um contador leve a cada 15 segundos e só recarrega os reg
 Em **Histórico e lixeira**, consulte as alterações (50 por página) e excluídos (100 por página). Os detalhes de um serviço também oferecem **Histórico deste serviço**. Cada entrada mostra responsável, data/hora de São Paulo e dados da versão. Restaurar cria uma nova versão e preserva as anteriores. A recuperação exige chave e responsável e é recusada se o serviço mudou desde a consulta ou se outra OSE/equipe-data ativa já ocupa a chave. Importar dados antigos não restaura registros excluídos silenciosamente.
 
 Testes adicionais: `tests/ptp_activity_smoke.py` usa servidor na porta 5002 e API simulada para testar atualização automática, preservação de formulário, alertas, histórico e recuperação.
+
+Verificação da autorização persistente: `tests/remember_access_smoke.py`, com servidor na porta 5004 e `MURAL_ADMIN_TOKEN=test-browser-key` apenas no ambiente de teste. Verifica cookie real, reabertura, menus, outras abas e logout.

@@ -3,6 +3,7 @@ from io import BytesIO
 from hashlib import sha256
 from pathlib import Path
 import re
+import os
 import warnings
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
@@ -141,11 +142,22 @@ def index():
     return render_template('index.html', today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
 
 
-@app.post('/api/settings/access')
+@app.route('/api/settings/access', methods=['GET', 'POST', 'DELETE'])
 def settings_access():
-    from mural import authorized
-    response = jsonify(ok=True) if authorized() else jsonify(error='Chave inválida ou não configurada. Confira a chave de edição do mural.')
-    response.status_code = 200 if authorized() else 401
+    from mural import authorized, key_authorized, editor_serializer, EDITOR_COOKIE, EDITOR_MAX_AGE
+    secure = request.is_secure or bool(os.environ.get('VERCEL'))
+    if request.method == 'GET':
+        response = jsonify(authorized=authorized())
+    elif request.method == 'DELETE':
+        response = jsonify(ok=True)
+        response.delete_cookie(EDITOR_COOKIE, path='/', secure=secure, httponly=True, samesite='Strict')
+    elif key_authorized():
+        response = jsonify(ok=True)
+        response.set_cookie(EDITOR_COOKIE, editor_serializer().dumps('editor'), max_age=EDITOR_MAX_AGE,
+                            secure=secure, httponly=True, samesite='Strict', path='/')
+    else:
+        response = jsonify(error='Chave inválida ou não configurada. Confira a chave de edição do mural.')
+        response.status_code = 401
     response.headers['Cache-Control'] = 'no-store'
     return response
 

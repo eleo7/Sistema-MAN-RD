@@ -54,7 +54,7 @@ async function requestShared(url,options={}) {
   return result;
 }
 async function api(url,options={}) {
-  if(options.method){const issue=AppSettings.ptpAccessIssue();if(issue)throw new Error(issue);pendingPTPWrites++;try{return await requestShared(url,options);}finally{pendingPTPWrites--;}}
+  if(options.method){await AppSettings.ready();const issue=AppSettings.ptpAccessIssue();if(issue)throw new Error(issue);pendingPTPWrites++;try{return await requestShared(url,options);}finally{pendingPTPWrites--;}}
   const records=[];let after=null;
   do {
     const page=await requestShared('/api/ptp'+(after?'?after='+encodeURIComponent(after):''));
@@ -203,7 +203,7 @@ function render(){
       entry.dataset.eventId=e.id;
       const feedback=node('p',undefined,'card-validation-feedback');feedback.hidden=true;feedback.setAttribute('role','status');
       const configure=node('button','Configurar acesso','ptp-button card-configure');configure.type='button';configure.hidden=true;
-      configure.onclick=()=>{AppSettings.open();document.getElementById(!AppSettings.token()?'settings-token':'settings-actor').focus();};
+      configure.onclick=()=>{AppSettings.open();document.getElementById(!AppSettings.hasAccess()?'settings-token':'settings-actor').focus();};
       validation.onchange=async()=>{
         const review=validation.value;validation.disabled=true;feedback.hidden=false;feedback.textContent='Salvando validação…';configure.hidden=true;
         try{
