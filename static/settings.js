@@ -22,7 +22,7 @@
   catch(error){throw Error(`${error.message} ${report.inserted} serviços confirmados nos lotes anteriores. Você pode tentar novamente sem duplicar os já publicados.`);}
   finally{say('sync-feedback',`${report.inserted} publicados · ${report.duplicates} duplicados ignorados · ${report.conflicts.length} divergências não importadas.`);for(const item of report.conflicts.slice(0,100)){const line=document.createElement('p');line.textContent=`OSE ${item.ose||'não informada'} · ${item.team} · ${item.day}: registro divergente preservado.`;$('sync-conflicts').append(line);}if(report.conflicts.length>100)$('sync-conflicts').append(document.createTextNode('Mostrando as primeiras 100 divergências.'));}
  }
- window.AppSettings={token:()=>token,actor:()=>actor,request,importPTP,open:()=>{counts();$('settings-dialog').showModal();}};
+ window.AppSettings={token:()=>token,actor:()=>actor,ptpAccessIssue:()=>!token?'Aplique sua chave de edição em Configurações.':actor.trim().length<2?'Salve seu nome em Configurações → Responsável pelas alterações.':'',request,importPTP,open:()=>{counts();$('settings-dialog').showModal();}};
  document.addEventListener('DOMContentLoaded',()=>{
   $('settings-open').onclick=AppSettings.open;$('settings-close').onclick=()=>$('settings-dialog').close();
   const status=()=>say('settings-access-status',token?'Chave aplicada nesta sessão.':'Modo de consulta. Informe a chave para habilitar edição.');status();

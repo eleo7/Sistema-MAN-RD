@@ -50,11 +50,11 @@ let sharedReady=false,pendingPTPWrites=0;
 async function requestShared(url,options={}) {
   const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':AppSettings.token(),'X-PTP-Actor':encodeURIComponent(AppSettings.actor())}:{})}});
   const result=await response.json().catch(()=>({error:'Resposta inválida do servidor. Tente novamente.'}));
-  if(!response.ok)throw new Error(result.error || 'Não foi possível acessar o cronograma compartilhado.');
+  if(!response.ok){const error=new Error(result.error || 'Não foi possível acessar o cronograma compartilhado.');error.status=response.status;throw error;}
   return result;
 }
 async function api(url,options={}) {
-  if(options.method){pendingPTPWrites++;try{return await requestShared(url,options);}finally{pendingPTPWrites--;}}
+  if(options.method){const issue=AppSettings.ptpAccessIssue();if(issue)throw new Error(issue);pendingPTPWrites++;try{return await requestShared(url,options);}finally{pendingPTPWrites--;}}
   const records=[];let after=null;
   do {
     const page=await requestShared('/api/ptp'+(after?'?after='+encodeURIComponent(after):''));
@@ -200,12 +200,30 @@ function render(){
       validation.setAttribute('aria-label',`Validação de ${e.team}, OSE ${e.ose || 'não informada'}`);
       for(const [value,label] of Object.entries(reviewLabels)){const option=node('option',label);option.value=value;validation.append(option);}
       validation.value=e.review;
+      entry.dataset.eventId=e.id;
+      const feedback=node('p',undefined,'card-validation-feedback');feedback.hidden=true;feedback.setAttribute('role','status');
+      const configure=node('button','Configurar acesso','ptp-button card-configure');configure.type='button';configure.hidden=true;
+      configure.onclick=()=>{AppSettings.open();document.getElementById(!AppSettings.token()?'settings-token':'settings-actor').focus();};
       validation.onchange=async()=>{
-        validation.disabled=true;
-        try{await api('/api/ptp/'+e.id,{method:'PUT',body:JSON.stringify({...e,review:validation.value})});await load();message('ptp-message','Validação salva.',true);}
-        catch(error){validation.value=e.review;validation.disabled=false;message('ptp-message',error.message);}
+        const review=validation.value;validation.disabled=true;feedback.hidden=false;feedback.textContent='Salvando validação…';configure.hidden=true;
+        try{
+          const result=await api('/api/ptp/'+e.id,{method:'PUT',body:JSON.stringify({...e,review})});
+          const saved=validateEvent(result.event);
+          allEvents=allEvents.map(item=>item.id===saved.id?saved:item);
+          events=events.map(item=>item.id===saved.id?saved:item);
+          render();
+          message('ptp-message','Validação salva.',true);
+          const updated=[...document.querySelectorAll('.service-entry')].find(item=>item.dataset.eventId===saved.id)?.querySelector('.card-validation-feedback');
+          if(updated){updated.hidden=false;updated.textContent='Validação salva: '+reviewLabels[saved.review]+'.';}
+        }catch(error){
+          validation.value=e.review;validation.disabled=false;feedback.hidden=false;
+          feedback.textContent='Validação não salva: '+error.message;
+          configure.hidden=!(AppSettings.ptpAccessIssue()||error.status===401);
+          if(error.status===409)feedback.textContent+=' Clique em Atualizar e tente novamente.';
+          message('ptp-message',feedback.textContent);
+        }
       };
-      entry.append(card,validation);stack.append(entry);
+      entry.append(card,validation,feedback,configure);stack.append(entry);
     }
     if(!items.length)stack.append(node('span','Sem serviços nos filtros','calendar-no-service'));
     cell.append(stack);grid.append(cell);stack.scrollTop=dayScrollPositions.get(day)||0;

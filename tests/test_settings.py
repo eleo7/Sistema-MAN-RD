@@ -23,3 +23,13 @@ def test_settings_on_all_pages():
         assert 'id="ptp-token"' not in page
         assert 'id="mural-token"' not in page
         assert 'id="dashboard-token"' not in page
+
+
+def test_shared_assets_have_same_release_version():
+    import re
+    from app import ASSET_VERSION
+    client=app.test_client()
+    for path in ['/','/cronograma-ptp','/oficio-amma']:
+        page=client.get(path).text
+        assets=re.findall(r'(?:src|href)="(/static/[^\"]+\.(?:js|css)[^\"]*)"',page)
+        assert assets and all('?v='+ASSET_VERSION in url for url in assets)

@@ -44,7 +44,7 @@ with sync_playwright() as pw:
     page.click('#settings-open');page.on('dialog',lambda dialog:dialog.accept())
     page.click('#publish-local-ptp');page.locator('#sync-feedback').filter(has_text='Informe a chave').wait_for()
     assert page.evaluate('readRecords().length')==260
-    page.evaluate("sessionStorage.setItem('man-rd-access-session','editor')");page.reload();page.click('#settings-open');page.click('#publish-local-ptp');page.wait_for_function("document.querySelector('#total').textContent==='260'")
+    page.evaluate("sessionStorage.setItem('man-rd-access-session','editor');sessionStorage.setItem('man-rd-actor','Leonardo')");page.reload();page.click('#settings-open');page.click('#publish-local-ptp');page.wait_for_function("document.querySelector('#total').textContent==='260'")
     assert batches==[100,100,60]
     assert page.evaluate('readRecords()[0].version')==3
     page.click('#publish-local-ptp');page.locator('#sync-feedback').filter(has_text='260 duplicados').wait_for();assert len(records)==260;page.click('#settings-close')

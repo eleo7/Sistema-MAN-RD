@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from io import BytesIO
+from hashlib import sha256
 from pathlib import Path
 import re
 import warnings
@@ -13,7 +14,14 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from documents import generate_docx, generate_pdf, PDF_FONT
 
 ROOT = Path(__file__).parent
+ASSET_VERSION = sha256(b''.join(p.read_bytes() for p in sorted((ROOT / 'static').iterdir()) if p.suffix in {'.js', '.css'})).hexdigest()[:12]
 app = Flask(__name__)
+
+
+@app.context_processor
+def asset_version():
+    return {'asset_version': ASSET_VERSION}
+
 from ptp import ptp
 app.register_blueprint(ptp)
 from ptp_shared import shared_ptp
