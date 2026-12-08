@@ -32,7 +32,7 @@ with sync_playwright() as pw:
             saved={**raw,'version':old['version']+1};records[saved['id']]=saved;route.fulfill(json={'event':saved});return
         route.fulfill(status=500,json={'error':'Unexpected API call'})
     page=browser.new_page(viewport={'width':1440,'height':1000});page.on('pageerror',lambda e:errors.append(str(e)));page.route('**/api/ptp**',route_api)
-    page.goto('http://127.0.0.1:5000/cronograma-ptp')
+    page.goto('http://127.0.0.1:5001/cronograma-ptp')
     page.evaluate('''() => {
       const rows=Array.from({length:260},(_,i)=>({id:'local-'+String(i).padStart(4,'0'),version:3,day:today,team:'RD '+i,substation:'XAV 01',team_type:'Poda',service:'PODA MT/LV',priority:'media',review:'pendente',notes:'',ose:String(600000+i),execution:'programado'}));
       localStorage.setItem(STORAGE_KEY,JSON.stringify(rows));
@@ -41,13 +41,13 @@ with sync_playwright() as pw:
     assert 'Leonardo de Souza Neres' in page.locator('.creator').inner_text()
     assert page.locator('.avatar').count()==0 and page.locator('.sidebar-note').count()==0
     assert page.locator('.creator a').get_attribute('href')=='tel:+556296862434'
-    page.locator('.ptp-sync summary').click();page.on('dialog',lambda dialog:dialog.accept())
-    page.click('#publish-local-ptp');page.locator('#ptp-message').filter(has_text='Informe a chave').wait_for()
+    page.click('#settings-open');page.on('dialog',lambda dialog:dialog.accept())
+    page.click('#publish-local-ptp');page.locator('#sync-feedback').filter(has_text='Informe a chave').wait_for()
     assert page.evaluate('readRecords().length')==260
-    page.fill('#ptp-token','editor');page.click('#publish-local-ptp');page.wait_for_function("document.querySelector('#total').textContent==='260'")
+    page.evaluate("sessionStorage.setItem('man-rd-access-session','editor')");page.reload();page.click('#settings-open');page.click('#publish-local-ptp');page.wait_for_function("document.querySelector('#total').textContent==='260'")
     assert batches==[100,100,60]
     assert page.evaluate('readRecords()[0].version')==3
-    page.click('#publish-local-ptp');page.locator('#ptp-message').filter(has_text='260 duplicados').wait_for();assert len(records)==260
+    page.click('#publish-local-ptp');page.locator('#sync-feedback').filter(has_text='260 duplicados').wait_for();assert len(records)==260;page.click('#settings-close')
     other=browser.new_context().new_page();other.route('**/api/ptp**',route_api);other.goto(page.url);other.wait_for_function("document.querySelector('#total').textContent==='260'")
     assert other.evaluate('localStorage.getItem("man-rd-ptp-v1")') is None
     page.locator('.calendar-service').first.click();page.click('#details-edit');page.fill('#service','Serviço atualizado')

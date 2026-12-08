@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Manutenção RD - GYN</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='app.js') }}" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Manutenção RD - GYN</title><script src="{{ url_for('static', filename='settings.js') }}"></script><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"><script src="{{ url_for('static', filename='app.js') }}" defer></script><link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}"></head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="/" aria-label="Manutenção RD - GYN, início"><span class="brand-icon">↯</span><span>Manutenção RD<span class="brand-small">G O I Â N I A</span></span></a>
   <div class="workspace-label">ÁREA DE TRABALHO</div>
   <nav aria-label="Menu principal"><a href="/" class="nav-link"><span class="nav-icon">⌂</span> Home</a><a href="/oficio-amma" class="nav-active" aria-current="page"><span class="nav-icon">▤</span> Gerador de Ofício AMMA <span class="nav-arrow">›</span></a><a href="/cronograma-ptp" class="nav-link"><span class="nav-icon">▦</span> Cronograma PTP</a></nav>
-  <div class="creator"><div><strong>Leonardo de Souza Neres</strong><span>Criador do sistema</span><a href="tel:+556296862434">Contato: 62 9686-2434</a></div></div>
+  <div class="creator"><div><strong>Leonardo de Souza Neres</strong><span>Criador do sistema</span><a href="tel:+556296862434">Contato: 62 9686-2434</a></div><button id="settings-open" type="button" aria-label="Abrir configurações" title="Configurações">⚙</button></div>
 </aside>
 <div class="workspace">
 <header class="topbar"><span>Manutenção RD - GYN <span class="breadcrumb">/</span> <strong>Documentos</strong></span><span class="environment"><i></i> Ambiente de manutenção</span></header>
@@ -27,4 +27,4 @@
   <footer class="app-footer"><span>Manutenção RD - GYN</span><span>Desenvolvido por Leonardo de Souza Neres</span></footer>
 </main></div>
 <template id="point-template"><div class="point"><div class="point-header"><h3>Ponto <span class="point-number"></span></h3><button class="remove-point" type="button">Remover</button></div><input type="hidden" name="point_id"><label class="location-label">Localização <span class="required">*</span></label><textarea rows="2" required maxlength="2000" placeholder="Rua, número, bairro e referência ou coordenadas"></textarea><label class="photo-label">Evidência fotográfica <span class="required">*</span></label><div class="upload-box"><span class="upload-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg></span><div><strong>Adicionar fotos do local</strong><span>PNG, JPG ou WebP</span><input type="file" accept="image/png,image/jpeg,image/webp" multiple required></div><div class="photo-gallery" aria-live="polite"></div></div></div></template>
-</body></html>
+{% include 'settings.html' %}</body></html>

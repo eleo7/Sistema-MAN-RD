@@ -56,11 +56,11 @@ A aba `/cronograma-ptp` oferece calendário mensal e cadastro diário de equipe,
 
 ### Armazenamento compartilhado (Supabase)
 
-O cronograma agora lê e grava serviços no mesmo Supabase do mural. A consulta é pública para visitantes do site; criar, editar, excluir, importar e publicar dados locais exige a chave `MURAL_ADMIN_TOKEN`, informada no painel de sincronização. Ela fica somente na memória da página. Não é necessário configurar `DATABASE_URL`.
+O cronograma agora lê e grava serviços no mesmo Supabase do mural. A consulta é pública para visitantes do site; criar, editar, excluir, importar e publicar dados locais exige a chave `MURAL_ADMIN_TOKEN`, aplicada em **Configurações**, na engrenagem ao lado do nome do criador. Ela fica no `sessionStorage` desta aba durante a sessão, permitindo navegar entre menus. Não é necessário configurar `DATABASE_URL`.
 
 **Ativação:** execute [`supabase/ptp.sql`](supabase/ptp.sql) no SQL Editor do Supabase. O script cria `ptp_events` e funções transacionais, com RLS e acesso direto restrito. Use as variáveis já existentes `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e `MURAL_ADMIN_TOKEN` na Vercel e faça novo deploy.
 
-No navegador onde estavam os registros, abra **Cronograma PTP → Sincronizar dados locais e habilitar edição**, informe a chave e clique em **Publicar serviços deste navegador**. Nenhum dado local é removido. Serviços idênticos são ignorados; OSEs ou identificadores divergentes ficam para revisão e não são sobrescritos. OSE é única; sem OSE, a chave é equipe normalizada + data. A importação usa lotes de 100; se houver falha após alguns lotes, eles permanecem salvos e repetir a publicação não os duplica. O relatório mostra o total confirmado e as divergências.
+No navegador onde estavam os registros, abra **Configurações → Chave de edição**, aplique a chave e, em **Sincronização do cronograma**, clique em **Publicar serviços deste navegador**. Nenhum dado local é removido. Serviços idênticos são ignorados; OSEs ou identificadores divergentes ficam para revisão e não são sobrescritos. OSE é única; sem OSE, a chave é equipe normalizada + data. A importação usa lotes de 100; se houver falha após alguns lotes, eles permanecem salvos e repetir a publicação não os duplica. O relatório mostra o total confirmado e as divergências.
 
 **Exportar backup** baixa a versão compartilhada carregada. **Baixar cópia dos dados locais** exporta o armazenamento antigo, inclusive se a conexão falhar. **Importar backup** adiciona serviços ao Supabase sem substituir existentes. Para ver alterações de outra pessoa, clique em **Atualizar**. Edições e exclusões conferem a versão dentro de uma transação e rejeitam mudanças sobre versões antigas. Sem conexão, a cópia local pode ser visualizada, com aviso explícito de que não está sincronizada; gravações não caem silenciosamente no navegador.
 
@@ -102,12 +102,12 @@ O mural usa a API REST do Supabase; o cronograma continua local ao navegador.
    - `SUPABASE_SERVICE_ROLE_KEY`: chave `service_role` do projeto (somente servidor; nunca colocar no HTML ou enviar no chat).
    - `MURAL_ADMIN_TOKEN`: uma senha longa e aleatória escolhida para editar o mural; diferente da chave Supabase. Compartilhe apenas com os responsáveis por publicar/remover.
 3. Faça um novo deploy na Vercel. A leitura do mural é pública para visitantes do site, e a API exige a chave de edição para publicar/remover. RLS impede acesso direto com as chaves públicas do Supabase.
-4. No navegador onde os conteúdos antigos foram adicionados, abra Home → Gerenciar mural, informe a chave de edição e clique em **Publicar conteúdos antigos deste navegador**. Essa ação é explícita, preserva as cópias locais e pode ser repetida sem duplicar conteúdos idênticos.
+4. No navegador onde os conteúdos antigos foram adicionados, abra **Configurações**, aplique a chave de edição e, em **Sincronização do mural**, clique em **Publicar conteúdos locais do mural**. Essa ação é explícita, preserva as cópias locais e pode ser repetida sem duplicar conteúdos idênticos.
 5. Abra o site em outro navegador e clique em **Atualizar mural** para verificar. Sem configuração ou em caso de falha, a tela informa a indisponibilidade; cópias locais não são apresentadas como compartilhadas.
 
-A chave de edição não é persistida no navegador. Prints são reduzidos para até 1600 px e guardados no banco; são carregados individualmente para evitar respostas grandes na Vercel. Cada publicação admite até 1,8 MB de imagem codificada. O mural mostra até 1000 publicações recentes.
+A chave fica somente no armazenamento de sessão da aba, sem ser gravada no localStorage. Use **Encerrar acesso** em Configurações para removê-la. Prints são reduzidos para até 1600 px e guardados no banco; são carregados individualmente para evitar respostas grandes na Vercel. Cada publicação admite até 1,8 MB de imagem codificada. O mural mostra até 1000 publicações recentes.
 
-### Print do relatório em destaque na Home
+### Print do relatório em destaque na Home (fluxo anterior, substituído pelo dashboard)
 
 O painel **Plano de Manutenção · Card de Metas** substitui o resumo local do cronograma. Em **Substituir print do relatório**, informe a mesma chave de edição do mural, selecione uma imagem e clique em **Publicar novo print**. O print é exibido inteiro e pode ser aberto ampliado; a data de publicação aparece no fuso de São Paulo. Não há extração automática dos números da imagem.
 
@@ -117,4 +117,15 @@ Usa a tabela `home_posts` já existente, sem nova migração SQL. Cada atualiza�
 
 A Home apresenta números e gráficos HTML, filtros por regional, ordenação e exportação CSV. Os valores iniciais foram transcritos do print de referência do Plano de Manutenção 2026 e são identificados como tal até serem publicados. As metas são 95%, 88% e 70%. A eficácia PMRD e o consolidado EQTL GO são informados, sem inferir fórmulas ou médias. Valores iguais ou superiores à meta ficam verdes; os demais, em coral. A classificação “Desafio” não foi inferida, pois seus limiares não foram fornecidos.
 
-Em **Editar e publicar indicadores**, revise os números, informe a referência e a chave de edição do mural e publique. Usa a tabela Supabase existente, sem novo SQL. O quadro estruturado tem revisões próprias e não aparece como uma postagem no mural. Os prints anteriores permanecem armazenados. Futuras imagens não são convertidas automaticamente: atualize os números na tabela editável. Publicações são visíveis em outros navegadores ao abrir a Home ou clicar em **Atualizar dados**.
+Aplique a chave uma vez em **Configurações**. Em **Editar e publicar indicadores**, revise os números, informe a referência e publique. Usa a tabela Supabase existente, sem novo SQL. O quadro estruturado tem revisões próprias e não aparece como uma postagem no mural. Os prints anteriores permanecem armazenados. Futuras imagens não são convertidas automaticamente: atualize os números na tabela editável. Publicações são visíveis em outros navegadores ao abrir a Home ou clicar em **Atualizar dados**.
+
+
+## Configurações centralizadas
+
+A engrenagem ao lado do criador está disponível na Home, no Ofício AMMA e no Cronograma, inclusive no celular. A chave é conferida pelo servidor antes de ser aplicada a mural, dashboard e cronograma. Navegar entre esses menus na mesma aba mantém o acesso da sessão; outra sessão independente precisa informar sua própria chave. **Encerrar acesso** remove a chave da aba, sem alterar os dados publicados.
+
+A sincronização dos conteúdos locais do mural e dos serviços locais está neste painel e pode ser executada a partir de qualquer página. A publicação continua explícita: apenas aplicar a chave não envia dados antigos automaticamente.
+
+Temas disponíveis: **Verde original**, **Azul**, **Escuro** e **Acompanhar o dispositivo**. A escolha é persistida no navegador e também atualiza outras abas abertas do mesmo site. Tema não modifica o formato dos ofícios gerados.
+
+Verificação do fluxo: `.venv/bin/python tests/settings_smoke.py` (servidor em `http://127.0.0.1:5001`).

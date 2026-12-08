@@ -133,6 +133,15 @@ def index():
     return render_template('index.html', today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
 
 
+@app.post('/api/settings/access')
+def settings_access():
+    from mural import authorized
+    response = jsonify(ok=True) if authorized() else jsonify(error='Chave inválida ou não configurada. Confira a chave de edição do mural.')
+    response.status_code = 200 if authorized() else 401
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @app.get('/health')
 def health():
     return jsonify(status='ok')

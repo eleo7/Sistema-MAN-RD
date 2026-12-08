@@ -48,7 +48,7 @@ function readRecords() {
 }
 let sharedReady=false;
 async function requestShared(url,options={}) {
-  const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':$('ptp-token').value}:{})}});
+  const response=await fetch(url,{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':AppSettings.token()}:{})}});
   const result=await response.json().catch(()=>({error:'Resposta inválida do servidor. Tente novamente.'}));
   if(!response.ok)throw new Error(result.error || 'Não foi possível acessar o cronograma compartilhado.');
   return result;
@@ -66,33 +66,8 @@ async function api(url,options={}) {
   return {allEvents:records,events:records.filter(e=>e.day.startsWith(wanted+'-')).sort((a,b)=>a.day.localeCompare(b.day)||a.team.localeCompare(b.team))};
 }
 function downloadBackup(raw,name){const url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),link=node('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function localCount(){try{const records=readRecords();$('local-ptp-count').textContent=`${records.length} serviços salvos neste navegador. A publicação preserva esta cópia e não sobrescreve serviços compartilhados.`;$('publish-local-ptp').disabled=!records.length;}catch(error){$('local-ptp-count').textContent=error.message;$('publish-local-ptp').disabled=true;}}
-async function importShared(records,mode){
-  const report={inserted:0,duplicates:0,conflicts:[]};$('sync-conflicts').replaceChildren();
-  try{
-    for(let offset=0;offset<records.length;offset+=100){
-      $('sync-feedback').textContent=`Publicando lote ${Math.floor(offset/100)+1} de ${Math.ceil(records.length/100)}…`;
-      const batch=await api('/api/ptp/import',{method:'POST',body:JSON.stringify({mode,records:records.slice(offset,offset+100)})});
-      report.inserted+=batch.inserted;report.duplicates+=batch.duplicates;report.conflicts.push(...batch.conflicts);
-    }
-    return report;
-  }catch(error){throw new Error(`${error.message} ${report.inserted} serviços confirmados nos lotes anteriores. Tente novamente: duplicados serão ignorados.`);}
-  finally{
-    $('sync-feedback').textContent=`${report.inserted} publicados · ${report.duplicates} duplicados ignorados · ${report.conflicts.length} divergências não importadas.`;
-    for(const item of report.conflicts.slice(0,100))$('sync-conflicts').append(node('p',`OSE ${item.ose||'não informada'} · ${item.team} · ${item.day}: registro divergente, preservado para revisão.`,'field-help'));
-    if(report.conflicts.length>100)$('sync-conflicts').append(node('p','Mostrando as primeiras 100 divergências. Revise os dados de origem antes de tentar novamente.','field-help'));
-  }
-}
-$('publish-local-ptp').onclick=async()=>{
-  try{
-    const local=readRecords();if(!local.length)return;
-    if(!confirm(`Publicar ${local.length} serviços para todos os usuários? Os dados locais serão preservados e registros divergentes não serão sobrescritos.`))return;
-    $('publish-local-ptp').disabled=true;const report=await importShared(local,'local');await load();
-    message('ptp-message',`${report.inserted} serviços publicados no Supabase. ${report.duplicates} duplicados ignorados; ${report.conflicts.length} divergências para revisar.`,true);
-  }catch(error){message('ptp-message',error.message);}finally{localCount();}
-};
-$('export-local-ptp').onclick=()=>{try{downloadBackup(localStorage.getItem(STORAGE_KEY)||'[]','cronograma-local-'+today+'.json');}catch(error){message('ptp-message',error.message);}};
-localCount();
+const importShared=(records,mode)=>AppSettings.importPTP(records,mode);
+window.addEventListener('settings:updated',()=>load());
 let viewMode='calendar', agendaPage=1;
 const dayScrollPositions=new Map();
 const filterIds=['filter-search','filter-team','filter-se','filter-substation','filter-priority','filter-review','filter-execution'];
@@ -278,9 +253,9 @@ function payload(){return {...Object.fromEntries(new FormData(form)),...(editing
 async function submit(checking){if(!form.reportValidity())return;const data=payload();$('save').disabled=$('validate').disabled=true;try{if(checking){const result=await api('/api/ptp/validate',{method:'POST',body:JSON.stringify(data)});message('form-message',result.message,true);}else{await api('/api/ptp'+(editing?'/'+editing.id:''),{method:editing?'PUT':'POST',body:JSON.stringify(data)});$('editor').close();selected=data.day;month=selected.slice(0,7);await load();}}catch(error){message('form-message',error.message);}finally{$('save').disabled=$('validate').disabled=false;}}
 $('previous').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('today').onclick=()=>{selected=today;month=today.slice(0,7);load();};$('refresh').onclick=load;$('new').onclick=()=>openEditor();$('close').onclick=()=>$('editor').close();$('review').onchange=()=>{$('notes').required=false;};$('validate').onclick=()=>submit(true);form.onsubmit=e=>{e.preventDefault();submit(false);};load();
 
-window.addEventListener('storage',event=>{if(event.key===STORAGE_KEY||event.key===null)localCount();});
+
 $('export').onclick=()=>{
-  if(!sharedReady || !loaded){message('ptp-message','Atualize a conexão para exportar o cronograma compartilhado. A cópia local pode ser baixada no painel de sincronização.');return;}
+  if(!sharedReady || !loaded){message('ptp-message','Atualize a conexão para exportar o cronograma compartilhado. A cópia local pode ser baixada em Configurações.');return;}
   downloadBackup(JSON.stringify(allEvents),'cronograma-compartilhado-'+today+'.json');
 };
 $('import').onclick=()=>$('backup-file').click();
@@ -362,7 +337,7 @@ $('spreadsheet-confirm').onclick=async()=>{
   const report=await importShared(spreadsheetResult.records.map(validateEvent),'spreadsheet');
   if(spreadsheetResult.records.length){selected=spreadsheetResult.records.map(e=>e.day).sort()[0];month=selected.slice(0,7);}
   await load();showSpreadsheet(spreadsheetResult);
-  $('spreadsheet-message').textContent=`${report.inserted} serviços publicados no Supabase. ${report.duplicates} duplicados ignorados. ${report.conflicts.length} divergências e ${spreadsheetResult.errors.length} linhas inválidas não foram importadas. Veja as divergências no painel de sincronização.`;
+  $('spreadsheet-message').textContent=`${report.inserted} serviços publicados no Supabase. ${report.duplicates} duplicados ignorados. ${report.conflicts.length} divergências e ${spreadsheetResult.errors.length} linhas inválidas não foram importadas. Veja as divergências em Configurações.`;
   message('ptp-message',`${report.inserted} serviços da planilha publicados no cronograma compartilhado.`,true);
  }catch(error){$('spreadsheet-message').textContent=error.message;$('spreadsheet-confirm').disabled=false;}
 };

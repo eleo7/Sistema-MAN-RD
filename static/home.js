@@ -24,7 +24,7 @@ $('content-form').onsubmit=async event=>{
 };
 
 async function muralRequest(path='',options={}){
- const response=await fetch('/api/mural'+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json','X-Mural-Token':$('mural-token').value,...options.headers}});
+ const response=await fetch('/api/mural'+path,{...options,cache:'no-store',headers:{'Content-Type':'application/json','X-Mural-Token':AppSettings.token(),...options.headers}});
  if(response.status===204)return;
  const result=await response.json().catch(()=>({error:'Não foi possível acessar o mural.'}));
  if(!response.ok)throw Error(result.error || 'Não foi possível acessar o mural.');
@@ -37,13 +37,6 @@ async function loadMural(){
  finally{renderFeed();$('refresh-mural').disabled=false;}
 }
 try{const stored=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(stored))throw Error();localPosts=stored.filter(p=>p&&typeof p.title==='string');}catch{$('home-feedback').textContent='Não foi possível ler os conteúdos antigos deste navegador.';}
-$('publish-local').hidden=!localPosts.length;
-$('publish-local').onclick=async()=>{
- if(!confirm('Publicar os conteúdos antigos deste navegador para todos que acessam o site?'))return;
- $('publish-local').disabled=true;let count=0;
- try{for(const post of localPosts){await muralRequest('',{method:'POST',body:JSON.stringify({title:post.title,text:post.text||'',link:post.link||'',image:post.image||''})});count++;}$('home-feedback').textContent=`${count} conteúdo(s) publicado(s). As cópias locais foram preservadas.`;await loadMural();}
- catch(error){$('home-feedback').textContent=`${count} conteúdo(s) publicado(s). ${error.message} Você pode tentar novamente sem duplicar os já publicados.`;}
- finally{$('publish-local').disabled=false;}
-};
+window.addEventListener('settings:updated',loadMural);
 $('refresh-mural').onclick=loadMural;
 loadMural();

@@ -8,7 +8,7 @@ def test_calendar_without_database(monkeypatch):
     assert '/cronograma-ptp' in client.get('/').text
     page = client.get('/cronograma-ptp')
     assert page.status_code == 200
-    assert 'Cronograma compartilhado' in page.text
+    assert 'Sincronização do cronograma' in page.text
     assert 'Publicar serviços deste navegador' in page.text
     assert 'Baixar cópia dos dados locais' in page.text
     assert 'Exportar backup' in page.text

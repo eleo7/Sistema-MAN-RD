@@ -76,7 +76,7 @@ def store(method, path, body=None):
 @shared_ptp.before_request
 def guard():
     if request.method != 'GET' and not authorized():
-        return jsonify(error='Informe a chave de edição do mural no painel de sincronização do cronograma.'),401
+        return jsonify(error='Informe a chave de edição do mural em Configurações.'),401
     if request.content_length and request.content_length > 2000000:
         return jsonify(error='Lote muito grande. Envie até 100 serviços por vez.'),413
 

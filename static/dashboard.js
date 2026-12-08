@@ -21,7 +21,7 @@
   $('dashboard-label').value=data.reference;$('dashboard-editor').replaceChildren();
   data.rows.forEach((row,r)=>{const tr=node('tr');tr.append(node('th',row.region));fields.forEach((field,i)=>{const td=node('td'),input=node('input');input.type='number';input.min='0';input.max=i===3?'1000':'100';input.step='0.01';input.required=true;input.value=row[field];input.dataset.row=r;input.dataset.field=field;input.setAttribute('aria-label',row.region+' · '+labels[i]);td.append(input);tr.append(td);});$('dashboard-editor').append(tr);});dirty=false;
  }
- async function api(options={}){const response=await fetch('/api/mural/dashboard',{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':$('dashboard-token').value}:{})}});const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível carregar os indicadores.');return result;}
+ async function api(options={}){const response=await fetch('/api/mural/dashboard',{...options,cache:'no-store',headers:{'Content-Type':'application/json',...(options.method?{'X-Mural-Token':AppSettings.token()}:{})}});const result=await response.json();if(!response.ok)throw Error(result.error||'Não foi possível carregar os indicadores.');return result;}
  async function load(){
   $('dashboard-refresh').disabled=true;
   try{const result=await api();if(result.dashboard){data=result.dashboard;updated=result.updated_at;$('dashboard-status').textContent='Dados compartilhados · Publicados em '+new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}).format(new Date(updated));}else{$('dashboard-status').textContent='Valores transcritos do print enviado. Revise e publique para confirmar os indicadores.';}render();if(!dirty)editor();}
@@ -30,7 +30,7 @@
  }
  $('dashboard-region').onchange=render;$('dashboard-sort').onchange=render;
  $('dashboard-refresh').onclick=load;
- $('dashboard-form').addEventListener('input',event=>{if(event.target.id!=='dashboard-token')dirty=true;});
+ $('dashboard-form').addEventListener('input',event=>{dirty=true;});
  $('dashboard-reset').onclick=()=>{if(!dirty||confirm('Descartar as alterações não publicadas?'))editor();};
  $('dashboard-form').onsubmit=async event=>{
   event.preventDefault();const button=event.target.querySelector('[type=submit]');button.disabled=true;
@@ -39,5 +39,6 @@
   try{await api({method:'POST',body:JSON.stringify(next)});data=next;dirty=false;render();editor();$('dashboard-feedback').textContent='Indicadores publicados para todos os usuários.';await load();}catch(error){$('dashboard-feedback').textContent=error.message+' As alterações permanecem no formulário.';}finally{button.disabled=false;}
  };
  $('dashboard-export').onclick=()=>{const rows=[['Regional',...labels],...visible().map(row=>[row.region,...fields.map((field,i)=>format(row[field],i))])];const csv='\uFEFF'+rows.map(row=>row.map(value=>'"'+value.replaceAll('"','""')+'"').join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=node('a');a.href=url;a.download='indicadores-manutencao.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+ window.addEventListener('settings:updated',load);
  render();editor();load();
 })();
