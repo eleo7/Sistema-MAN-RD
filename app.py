@@ -32,10 +32,22 @@ app.register_blueprint(mural)
 from dashboard import dashboard
 app.register_blueprint(dashboard)
 app.config['MAX_CONTENT_LENGTH'] = 45 * 1024 * 1024
-MODELS = {
-    'palmeira': 'supressão de Palmeira Imperial',
-    'arvore': 'Supressão de Árvore: com risco de queda ou contato com rede elétrica de distribuição',
+PALMS = {
+    'palmeira': 'Palmeira Imperial',
+    'palmeira_real': 'Palmeira Real',
+    'areca_bambu': 'Palmeira Areca-bambu',
+    'palmeira_leque': 'Palmeira Leque',
+    'rafis': 'Palmeira Ráfis',
+    'fenix': 'Palmeira Fênix',
+    'jeriva': 'Palmeira Jerivá',
+    'guariroba': 'Palmeira Guariroba',
+    'buriti': 'Palmeira Buriti',
+    'macauba': 'Palmeira Macaúba',
+    'coqueiro': 'Coqueiro',
 }
+MODEL_LABELS = {**PALMS, 'arvore': 'Supressão de Árvore'}
+MODELS = {key: 'supressão de ' + label for key, label in PALMS.items()}
+MODELS['arvore'] = 'Supressão de Árvore: com risco de queda ou contato com rede elétrica de distribuição'
 MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
 
@@ -139,7 +151,7 @@ def home():
 
 @app.get('/oficio-amma')
 def index():
-    return render_template('index.html', today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
+    return render_template('index.html', model_labels=MODEL_LABELS, model_excerpts=MODELS, today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
 
 
 @app.route('/api/settings/access', methods=['GET', 'POST', 'DELETE'])

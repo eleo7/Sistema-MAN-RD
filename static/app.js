@@ -81,9 +81,7 @@ function addPoint() {
 addButton.addEventListener('click', () => addPoint()?.focus());
 addPoint();
 document.querySelector('#model').addEventListener('change', (event) => {
-  document.querySelector('#model-note').textContent = event.target.value === 'palmeira'
-    ? 'Solicitação de supressão de Palmeira Imperial.'
-    : 'Supressão de Árvore: com risco de queda ou contato com rede elétrica de distribuição.';
+  document.querySelector('#model-note').textContent = 'Solicitação de ' + event.target.selectedOptions[0].dataset.excerpt + '.';
 });
 function showFeedback(messages, success = false) {
   feedback.replaceChildren();
