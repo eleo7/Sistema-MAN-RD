@@ -147,10 +147,12 @@ Testes adicionais: `tests/ptp_activity_smoke.py` usa servidor na porta 5002 e AP
 
 Verificação da autorização persistente: `tests/remember_access_smoke.py`, com servidor na porta 5004 e `MURAL_ADMIN_TOKEN=test-browser-key` apenas no ambiente de teste. Verifica cookie real, reabertura, menus, outras abas e logout.
 
-### Indicadores a partir de print
+### Indicadores a partir do Excel do BI
 
-Home → **Atualizar indicadores a partir de print**: envie PNG/JPG/WebP da tabela completa (até 1,3 MB), confira a leitura sem editar números e publique. A imagem de origem fica disponível no dashboard compartilhado. A publicação manual de números foi removida da API; a leitura assinada vale 30 minutos e está vinculada à imagem. Falhas preservam a versão publicada.
+Home → **Importar Excel do BI**: envie o `.xlsx` exportado do painel completo (até 3 MB), confira os 44 valores e publique. A tabela de conferência não permite edição manual. Não exige OCR, IA, chaves adicionais ou novo SQL.
 
-A leitura usa Tesseract.js 6.0.1 no navegador, com arquivos e modelo de idioma hospedados no próprio site. Não exige chave OpenAI nem cobrança por leitura. A primeira leitura baixa aproximadamente 7 MB de recursos e pode demorar mais. Envie a tabela completa, com todas as regionais e valores legíveis; o parser não estima dígitos ausentes. Confira todos os valores antes de publicar. Não é necessário SQL adicional. Uma eventual variável `OPENAI_API_KEY` antiga pode ser removida da Vercel: não é mais usada.
+Compatível com o modelo do BI que exporta `HTML_Plano_Manutencao_2` em uma célula, incluindo arquivos que declaram dimensão A1 mas contêm dados em A4. A importação lê somente texto do HTML, sem executá-lo, e exige as 10 regionais e o consolidado EQTL GO. Usa os valores exibidos no painel, sem recalcular consolidados nem usar larguras das barras CSS como indicadores. Arquivos incompletos, painéis duplicados e formatos divergentes são rejeitados, preservando os dados publicados.
 
-O OCR é executado no cliente. O servidor valida a transcrição, normaliza a imagem e assina o par dados/imagem para a conferência. Essa assinatura impede alterações entre conferência e publicação, mas não certifica que um cliente adulterado tenha executado OCR; a edição continua restrita à chave administrativa e os prints ficam disponíveis para auditoria visual.
+A conferência assinada vale 30 minutos. Após publicação, todos os usuários recebem os mesmos dados pelo Supabase. Nome do arquivo, aba e SHA-256 são registrados com os indicadores; o arquivo Excel original não é armazenado. Guarde a exportação do BI para consulta. Indicadores e prints de versões anteriores continuam legíveis. O caminho antigo de OCR permanece compatível com abas antigas, mas não é mais usado pela Home.
+
+Testes: `.venv/bin/python -m pytest tests/test_dashboard_excel.py tests/test_dashboard.py -q`. O teste de navegador `tests/dashboard_excel_smoke.py` usa um servidor local e aceita `TEST_BASE_URL` e `BI_EXCEL_FILE` para verificar uma exportação real.

@@ -51,25 +51,28 @@ def indicators():
             if not rows:
                 return jsonify(dashboard=None)
             try:
-                data = validate_dashboard(json.loads(rows[0]['text']))
+                stored = json.loads(rows[0]['text'])
+                data = validate_dashboard(stored)
             except (ValueError, TypeError, KeyError):
                 return jsonify(error='Os indicadores publicados são inválidos. Publique uma versão revisada.'), 503
-            return jsonify(dashboard=data, updated_at=rows[0]['created_at'], image_url=('/api/mural/' + rows[0]['id'] + '/image') if rows[0].get('has_image') else None)
+            return jsonify(dashboard=data, source=stored.get('source'), updated_at=rows[0]['created_at'], image_url=('/api/mural/' + rows[0]['id'] + '/image') if rows[0].get('has_image') else None)
         if not authorized():
             return jsonify(error='Informe a chave de edição do mural.'), 401
         if request.content_length and request.content_length > 2000000:
             return jsonify(error='Dados muito grandes.'), 413
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
-            raise ValueError('Envie o print para atualizar os indicadores.')
+            raise ValueError('Importe o Excel do BI para atualizar os indicadores.')
         try:
             proof = extraction_signer().loads(payload.get('proof', ''), max_age=1800)
         except BadData:
-            raise ValueError('Envie o print e confira a leitura antes de publicar. A leitura vale por 30 minutos.')
+            raise ValueError('Importe o arquivo e confira os dados antes de publicar. A conferência vale por 30 minutos.')
         image = payload.get('image', '')
         if not isinstance(image, str) or sha256(image.encode()).hexdigest() != proof['image_hash']:
             raise ValueError('O print foi alterado. Faça a leitura novamente.')
         data = validate_dashboard(proof['dashboard'])
+        if proof.get('source'):
+            data['source'] = proof['source']
         text = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
         database('POST', '', {'id': str(uuid4()), 'title': 'Indicadores de manutenção', 'text': text, 'link': DASHBOARD_LINK, 'image': image})
         return jsonify(ok=True), 201
@@ -147,3 +150,28 @@ def extract():
         return jsonify(error=str(error)), 422
     except RuntimeError as error:
         return jsonify(error=str(error)), 503
+
+
+@dashboard.post('/api/mural/dashboard/import-excel')
+def import_excel():
+    from dashboard_excel import read_excel
+    if not authorized():
+        return jsonify(error='Informe a chave de edição em Configurações.'), 401
+    if request.content_length and request.content_length > 3200000:
+        return jsonify(error='Use um Excel de até 3 MB.'), 413
+    try:
+        upload = request.files.get('file')
+        if not upload or not upload.filename.lower().endswith('.xlsx'):
+            raise ValueError('Selecione um arquivo .xlsx exportado do painel de indicadores do BI.')
+        raw = upload.read(3000001)
+        if len(raw) > 3000000:
+            raise ValueError('Use um Excel de até 3 MB.')
+        rows, sheet = read_excel(raw)
+        timestamp = datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M')
+        data = validate_dashboard({'reference': 'Excel do BI importado em ' + timestamp, 'rows': rows})
+        source = {'type': 'excel-bi', 'filename': upload.filename.replace('\\', '/').split('/')[-1][:120],
+                  'sheet': sheet[:80], 'sha256': sha256(raw).hexdigest()}
+        proof = extraction_signer().dumps({'dashboard': data, 'image_hash': sha256(b'').hexdigest(), 'source': source})
+        return jsonify(dashboard=data, source=source, image='', proof=proof)
+    except ValueError as error:
+        return jsonify(error=str(error)), 422
