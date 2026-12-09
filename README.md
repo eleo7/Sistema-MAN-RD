@@ -146,3 +146,9 @@ Em **Histórico e lixeira**, consulte as alterações (50 por página) e excluí
 Testes adicionais: `tests/ptp_activity_smoke.py` usa servidor na porta 5002 e API simulada para testar atualização automática, preservação de formulário, alertas, histórico e recuperação.
 
 Verificação da autorização persistente: `tests/remember_access_smoke.py`, com servidor na porta 5004 e `MURAL_ADMIN_TOKEN=test-browser-key` apenas no ambiente de teste. Verifica cookie real, reabertura, menus, outras abas e logout.
+
+### Indicadores a partir de print
+
+Home → **Atualizar indicadores a partir de print**: envie PNG/JPG/WebP da tabela completa (até 1,3 MB), confira a leitura sem editar números e publique. A imagem de origem fica disponível no dashboard compartilhado. A publicação manual de números foi removida da API; a leitura assinada vale 30 minutos e está vinculada à imagem. Falhas preservam a versão publicada.
+
+Configure `OPENAI_API_KEY` nas variáveis de ambiente do projeto Vercel e faça novo deploy. A chave deve ter acesso ao modelo `gpt-4.1-mini` e saldo na API OpenAI; nunca a coloque no navegador ou no repositório. A imagem é enviada à OpenAI para transcrição. A extração automática pode errar: confira todos os valores antes de publicar; para corrigir uma leitura, envie novo print mais nítido. Não há edição manual dos indicadores. Não é necessário SQL adicional.
