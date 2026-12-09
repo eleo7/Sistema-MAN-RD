@@ -80,26 +80,23 @@ def test_extract_and_publish(monkeypatch):
         reader.assert_not_called()
 
 
-def test_missing_reader_config(monkeypatch):
+def transcript():
+    return '\n'.join(f'{i:02}.{region} 96,7% 89,8% 83,2% 13,61' for i, region in enumerate(REGIONS, 1))
+
+
+def test_free_ocr_parser(monkeypatch):
     from dashboard import read_print
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
-    with pytest.raises(RuntimeError, match='OPENAI_API_KEY'):
-        read_print('image')
+    assert read_print(transcript())['rows'] == payload()['rows']
+    assert read_print(transcript().replace('10.LUZ', '10.Lz'))['rows'] == payload()['rows']
+    assert read_print(transcript().replace('96,7%', '96.7 %'))['rows'] == payload()['rows']
 
 
-def test_reader_rejects_incomplete_or_invalid_output(monkeypatch):
+@pytest.mark.parametrize('text', ['', 'anything', None, transcript().replace('GYN', 'XXX'), transcript() + '\n' + transcript(), transcript().replace('96,7%', '967%'), transcript().replace('13,61', '13?61'), transcript().replace('96,7%', '196,7%')])
+def test_free_ocr_rejects_ambiguous_incomplete_data(text):
     from dashboard import read_print
-    from unittest.mock import MagicMock
-    monkeypatch.setenv('OPENAI_API_KEY', 'test-only')
-    response = MagicMock()
-    response.__enter__.return_value = response
-    with patch('dashboard.urlopen', return_value=response):
-        for extracted in [{'readable': False, 'rows': []}, {'readable': True, 'rows': []}]:
-            response.read.return_value = json.dumps({'choices': [{'message': {'content': json.dumps(extracted)}}]}).encode()
-            with pytest.raises(ValueError):
-                read_print('data:image/jpeg;base64,test')
-        response.read.return_value = json.dumps({'choices': [{'message': {'content': json.dumps({'readable': True, 'rows': payload()['rows']})}}]}).encode()
-        assert read_print('data:image/jpeg;base64,test')['rows'] == payload()['rows']
+    with pytest.raises(ValueError):
+        read_print(text)
 
 
 def test_expired_extraction_does_not_publish(monkeypatch):

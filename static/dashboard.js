@@ -33,7 +33,7 @@
   event.preventDefault();const button=event.target.querySelector('[type=submit]'),file=$('dashboard-print').files[0];discard();
   if(!file||file.size>1300000){$('dashboard-feedback').textContent='Selecione um print de até 1,3 MB.';return;}
   button.disabled=true;$('dashboard-print').disabled=true;$('dashboard-feedback').textContent='Lendo os indicadores da imagem… Aguarde.';
-  try{await AppSettings.ready();const form=new FormData();form.append('image',file);pending=await api({method:'POST',body:form},'/api/mural/dashboard/extract');
+  try{await AppSettings.ready();if(!AppSettings.hasAccess())throw Error('Aplique sua chave de edição em Configurações.');const text=await DashboardOCR.read(file,message=>{$('dashboard-feedback').textContent=message;});const form=new FormData();form.append('image',file);form.append('ocr_text',text);pending=await api({method:'POST',body:form},'/api/mural/dashboard/extract');
    $('dashboard-print-preview').src=pending.image;for(const row of pending.dashboard.rows){const tr=node('tr');tr.append(node('th',row.region));fields.forEach((field,i)=>tr.append(node('td',format(row[field],i))));$('dashboard-editor').append(tr);}
    $('dashboard-review').hidden=false;$('dashboard-feedback').textContent='Confira todos os valores com o print acima. Os indicadores atuais só serão substituídos ao publicar.';
   }catch(error){$('dashboard-feedback').textContent=error.message+' Os indicadores atuais foram preservados.';}finally{button.disabled=false;$('dashboard-print').disabled=false;}
