@@ -109,6 +109,8 @@ def generate_pdf(data):
     for i, point in enumerate(data['points'], 1):
         label, legend = labels(i, len(data['points']))
         story.append(Paragraph(markup([(label + ' ', True), (point['location'], False)]), styles['left']))
+        if point.get('observation'):
+            story.append(Paragraph(markup([('Observação da vegetação: ', True), (point['observation'], False)]), styles['left']))
         for photo_index, photo_data in enumerate(point['photos'], 1):
             photo_legend = legend if len(point['photos']) == 1 else f'{legend} — Foto {photo_index}'
             w, h = image_size(photo_data, PHOTO_WIDTH_CM * POINTS_PER_CM, PHOTO_HEIGHT_CM * POINTS_PER_CM)
@@ -175,6 +177,11 @@ def generate_docx(data):
         p.add_run(label + ' ').bold = True
         p.add_run(point['location'])
         p.paragraph_format.keep_with_next = True
+        if point.get('observation'):
+            p = doc.add_paragraph()
+            p.add_run('Observação da vegetação: ').bold = True
+            p.add_run(point['observation'])
+            p.paragraph_format.keep_with_next = True
         for photo_index, photo_data in enumerate(point['photos'], 1):
             photo_legend = legend if len(point['photos']) == 1 else f'{legend} — Foto {photo_index}'
             p = doc.add_paragraph()

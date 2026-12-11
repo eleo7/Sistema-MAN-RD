@@ -35,3 +35,36 @@ def test_options_and_invalid_selection():
     for model in PALMS:
         assert f'value="{model}"' in page
     assert client.post('/generate',data=form('invalid')).status_code == 422
+
+
+def test_new_signature_and_point_observations():
+    data = form('palmeira')
+    data.pop('signer')
+    data.pop('role')
+    data['observation_p1'] = 'Folhas secas & inclinação <acentuada>.'
+    data['point_id'] = ['p1','p2']
+    data['location_p2'] = 'Segunda localização'
+    second = BytesIO()
+    Image.new('RGB',(50,50),'green').save(second,format='PNG')
+    second.seek(0)
+    data['photo_p2'] = (second,'second.png')
+    response = app.test_client().post('/generate',data=data)
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.data)) as archive:
+        pdf = subprocess.run(['pdftotext','-','-'],input=archive.read('oficio-amma.pdf'),capture_output=True,check=True).stdout.decode()
+        with ZipFile(BytesIO(archive.read('oficio-amma.docx'))) as word:
+            doc = ' '.join(ElementTree.fromstring(word.read('word/document.xml')).itertext())
+    for text in (pdf,doc):
+        assert 'DANTON PABLO CORREIA NEVES' in text
+        assert 'CRBio: 123117/04-D' in text
+        assert 'BIÓLOGO' in text
+        assert data['observation_p1'] in text
+        assert text.count('Observação da vegetação:') == 1
+
+
+def test_observation_length_validation():
+    data = form('palmeira')
+    data['observation_p1'] = 'x' * 2001
+    response = app.test_client().post('/generate',data=data)
+    assert response.status_code == 422
+    assert any('observação da vegetação' in error for error in response.json['errors'])

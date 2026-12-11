@@ -25,6 +25,10 @@ function addPoint() {
   location.name = `location_${id}`;
   location.id = location.name;
   card.querySelector('.location-label').htmlFor = location.id;
+  const observation = card.querySelector('.vegetation-observation');
+  observation.name = `observation_${id}`;
+  observation.id = observation.name;
+  card.querySelector('.observation-label').htmlFor = observation.id;
   const photo = card.querySelector('[type=file]');
   photo.name = `photo_${id}`;
   photo.id = photo.name;
@@ -127,4 +131,9 @@ form.addEventListener('submit', async (event) => {
     button.disabled = false;
     button.querySelector('span').textContent = 'Gerar ofício';
   }
+});
+
+document.querySelector('#signature-preset').addEventListener('change', event => {
+  const signature = JSON.parse(event.target.selectedOptions[0].dataset.signature);
+  for (const [field, value] of Object.entries(signature)) document.getElementById(field).value = value;
 });

@@ -48,6 +48,10 @@ PALMS = {
 MODEL_LABELS = {**PALMS, 'arvore': 'Supressão de Árvore'}
 MODELS = {key: 'supressão de ' + label for key, label in PALMS.items()}
 MODELS['arvore'] = 'Supressão de Árvore: com risco de queda ou contato com rede elétrica de distribuição'
+SIGNATURES = {
+    'danton': {'signer': 'DANTON PABLO CORREIA NEVES', 'qualification': 'BIÓLOGO', 'registration': 'CRBio: 123117/04-D', 'role': 'BIÓLOGO'},
+    'thiago': {'signer': 'THIAGO DUTRA SILVA', 'qualification': 'ENGENHEIRO AGRÔNOMO E TECNÓL. EM GEOPROCESSAMENTO', 'registration': 'CREA: Nº 17219/D-GO', 'role': 'COORDENADOR DE MEIO AMBIENTE E RESPONSÁVEL TÉCNICO'},
+}
 MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
 
@@ -88,10 +92,10 @@ def read_data():
     data = {
         'number': field('number', 'Número do ofício', limit=80),
         'city': field('city', 'Cidade', 'Goiânia', True, 100),
-        'signer': field('signer', 'Signatário', 'THIAGO DUTRA SILVA', True),
-        'role': field('role', 'Cargo', 'COORDENADOR DE MEIO AMBIENTE E RESPONSÁVEL TÉCNICO', True),
-        'qualification': field('qualification', 'Formação'),
-        'registration': field('registration', 'Registro profissional', limit=100),
+        'signer': field('signer', 'Signatário', SIGNATURES['danton']['signer'], True),
+        'role': field('role', 'Cargo', SIGNATURES['danton']['role'], True),
+        'qualification': field('qualification', 'Formação', SIGNATURES['danton']['qualification']),
+        'registration': field('registration', 'Registro profissional', SIGNATURES['danton']['registration'], limit=100),
         'clients': field('clients', 'Clientes beneficiados', limit=12),
         'format': field('format', 'Formato', 'pdf'),
         'model': field('model', 'Modelo', 'palmeira'),
@@ -126,7 +130,7 @@ def read_data():
                 photos.append(clean_image(upload.stream))
             except ValueError as exc:
                 errors.append(f'Ponto {index}: foto {photo_index}: {exc}')
-        data['points'].append({'location': location, 'photos': photos})
+        data['points'].append({'location': location, 'photos': photos, 'observation': field(f'observation_{pid}', f'Ponto {index}: observação da vegetação', limit=2000)})
     upload = request.files.get('logo')
     local_logo = ROOT / 'assets' / 'logo.png'
     data['logo'] = None
@@ -151,7 +155,7 @@ def home():
 
 @app.get('/oficio-amma')
 def index():
-    return render_template('index.html', model_labels=MODEL_LABELS, model_excerpts=MODELS, today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
+    return render_template('index.html', signatures=SIGNATURES, model_labels=MODEL_LABELS, model_excerpts=MODELS, today=datetime.now(ZoneInfo('America/Sao_Paulo')).date().isoformat(), has_logo=(ROOT / 'assets' / 'logo.png').exists(), exact_font=PDF_FONT == 'TimesNewRoman')
 
 
 @app.route('/api/settings/access', methods=['GET', 'POST', 'DELETE'])
